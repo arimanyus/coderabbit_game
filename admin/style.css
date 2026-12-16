@@ -1,0 +1,99 @@
+@import '@fontsource-variable/nunito';
+
+:root {
+  font: 650 16px/1.5 'Nunito Variable', sans-serif;
+  color-scheme: dark;
+  color: #faf8ef;
+  background: #0b101b;
+  --line: #30394b;
+  --quiet: #b2bed2;
+  --amber: #ffae56;
+  --mint: #70edce;
+}
+* { box-sizing: border-box }
+[hidden], #error:empty { display: none !important }
+body, dl, dd, dt, h1, h2, ul, p { margin: 0 }
+body { width: min(1120px, 92%); margin: auto; font-variant-numeric: tabular-nums }
+header, nav, .brand, .headline, .paging, .legend, .detail div { display: flex; align-items: center; gap: 16px }
+header, .headline, .detail div { justify-content: space-between }
+header { min-height: 80px; border-bottom: 1px solid var(--line) }
+.brand { gap: 8px; font-size: 20px; font-weight: 950 }
+.brand span { color: var(--quiet); font-size: 14px; border-left: 1px solid var(--line); padding-left: 12px; margin-left: 4px }
+main { padding: 24px 0 56px }
+h1 { font-size: clamp(24px, 4vw, 32px); line-height: 1.25; letter-spacing: -.02em; font-weight: 950 }
+h2 { font-size: 20px; line-height: 1.2; font-weight: 900 }
+h2 small { margin-left: 8px; font-size: 14px; color: var(--quiet); font-weight: 650 }
+button, input {
+  border: 1px solid var(--line); background: #161e2e; color: inherit;
+  border-radius: 8px; min-height: 40px; padding: 8px 16px; font: inherit;
+}
+button { font-size: 14px; font-weight: 850; cursor: pointer }
+button:enabled:hover { background: #263044 }
+button:disabled { opacity: .45; cursor: default }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px }
+p, dt, #status, .legend, label { font-size: 14px; color: var(--quiet) }
+#login { display: grid; gap: 12px; width: min(352px, 100%); margin: 14vh auto 0 }
+#login h1 { margin-bottom: 12px }
+#login button { color: #261204; background: var(--amber); min-height: 48px; font-size: 16px }
+#login button:enabled:hover { background: #ffbf7b }
+#error { color: #ff9584; padding: 16px 0; text-align: center }
+nav { gap: 8px }
+nav button { border: none; background: transparent; color: var(--quiet) }
+nav button[aria-pressed="true"] { background: #273245; color: white }
+#contacts { color: var(--amber); padding-left: 4px }
+#status { margin-left: auto; color: var(--mint) }
+.headline { margin: 32px 0 20px }
+.live, .totals { display: grid; grid-template-columns: repeat(6, 1fr); border-block: 1px solid var(--line) }
+.live div, .totals div { padding: 20px 12px }
+.live div:nth-child(-n+2) { background: #142129 }
+.live div:nth-child(-n+2) dd { color: var(--mint) }
+.live dd, .totals dd { font-size: clamp(28px, 4vw, 40px); font-weight: 950; line-height: 1.25; overflow-wrap: anywhere }
+.history { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 26%); margin: 32px 0; gap: 24px }
+.legend { margin-top: 8px }
+.legend span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: var(--amber); border-radius: 2px }
+.legend span + span::before { background: #538add }
+#chart { height: 224px; margin-top: 12px; display: flex; gap: 4px; background: repeating-linear-gradient(to top, transparent 0 55px, #293246 55px 56px) }
+#chart button {
+  display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: flex-end;
+  border: 0; padding: 0; background: transparent; min-width: 0; border-bottom: 3px solid transparent;
+}
+#chart strong { font-size: 12px; margin-bottom: 4px }
+#chart small { font-size: 11px; color: var(--quiet); padding: 8px 0; white-space: nowrap }
+#chart i { height: max(2px, var(--bar)); width: 70%; background: linear-gradient(to top, var(--amber) var(--new), #538add var(--new)); border-radius: 4px 4px 0 0 }
+#chart button:hover, #chart [aria-pressed="true"] { background: #28344488 }
+#chart [aria-pressed="true"] { border-color: var(--amber) }
+aside { padding: 24px; border-radius: 12px; background: #171e2d }
+.detail { margin-top: 12px }
+.detail div { padding: 8px 0; border-bottom: 1px solid var(--line) }
+.detail div:last-child { border-bottom: 0 }
+.detail dd { font-weight: 900 }
+.totals { grid-template-columns: repeat(4, 1fr); margin: 16px 0 }
+.totals dd { font-size: 28px }
+#list { list-style: none; padding: 0; margin: 24px 0 }
+#list li { display: grid; grid-template-columns: 1.25fr 2fr 1fr 1fr auto; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+#list li span:nth-child(n+3) { color: var(--quiet); font-size: 14px }
+#list button { color: #ffb2a5 }
+.paging { justify-content: center; font-size: 14px }
+@media (max-width: 880px) {
+  .history { grid-template-columns: 1fr }
+  .live { grid-template-columns: repeat(3, 1fr) }
+  #list li { grid-template-columns: 1fr 1fr auto }
+  #list li span:nth-child(2) { grid-column: 1/-1; grid-row: 2 }
+}
+@media (max-width: 680px) {
+  header { min-height: 64px }
+  nav { flex-wrap: wrap }
+  #status { width: 100%; margin: 4px 0 0 8px }
+  .headline { margin: 20px 0 16px; flex-wrap: wrap; gap: 4px }
+  .live, .totals { grid-template-columns: repeat(2, 1fr) }
+  .live div, .totals div { padding: 12px }
+  #chart { height: 192px; gap: 0 }
+  #chart small { writing-mode: vertical-rl; transform: rotate(180deg); height: 56px }
+  #chart strong { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+  #list li { grid-template-columns: 1fr auto }
+  #list button { grid-column: 2; grid-row: 1 }
+}
+@media (max-width: 375px) {
+  .brand { font-size: 18px }
+  .brand span { display: none }
+}

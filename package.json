@@ -5,13 +5,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "start": "node server/start.js",
+    "admin:setup": "node server/setup-admin.js",
     "preview": "vite preview",
     "test": "node --test",
     "test:browser": "playwright test"
   },
   "dependencies": {
-    "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/luckiest-guy": "^5.3.1",
+    "better-sqlite3": "^11.10.0",
+    "sirv": "^3.0.2",
     "three": "^0.180.0"
   },
   "devDependencies": {

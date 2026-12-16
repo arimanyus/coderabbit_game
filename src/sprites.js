@@ -1,12 +1,102 @@
 import * as T from 'three'
-import { shadow, texture } from './art.js'
+import { texture } from './art.js'
+import { carrot } from './bosses.js'
 
 const ink = '#161329'
 const colors = {
   '#': ink, '1': '#333358', '2': '#595989', '3': '#8b97d2', w: '#fffbe2',
   r: '#fa3540', d: '#b30c36', p: '#ff9070', o: '#ff872b', y: '#ffe574',
-  b: '#228cc5', c: '#75f7ff', g: '#21c58e'
+  b: '#228cc5', c: '#75f7ff', g: '#6dd900', m: '#00855a', f: '#caff54',
+  h: '#ffff82', a: '#5921a7', v: '#ad72ff', l: '#ebc3ff'
 }
+const ghost = [
+  '.....######.....',
+  '...##lllvvv##...',
+  '..#llvvvvaaaa#..',
+  '..#vvvaaaaaaa#..',
+  '.#vv########aa#.',
+  '.#va#ww##ww#aa#.',
+  '.#va#cc##cc#aa#.',
+  '.#va########aa#.',
+  '#vvvaaa##aaaaaa#',
+  '#vvaaa####aaaaa#',
+  '.#va#aaaaaa#aa#.',
+  '.#a#.#aa#aa#.#..',
+  '..#...##.##.....'
+]
+const shield = [
+  '.##..........##.',
+  '.#c##......##c#.',
+  '.#bc########cb#.',
+  '.#bccwwwwwwccb#.',
+  '#bcbbbbbbbbbbcb#',
+  '#bb##########bb#',
+  '#1#rrryyyyrrr#1#',
+  '#1############1#',
+  '#wccccccccccccw#',
+  '#cbbccbbbbccbbc#',
+  '#cb11ccbbcc11bc#',
+  '.#bb11cccc11bb#.',
+  '..#bb11cc11bb#..',
+  '...##bb11bb##...',
+  '.....######.....'
+]
+const wasp = [
+  '...##..##...',
+  '...#y##y#...',
+  '..#hyyyyy#..',
+  '.#oy####yo#.',
+  '.#o#r##r#o#.',
+  '..########..',
+  '...#yyyy#...',
+  '...######...',
+  '....#oo#....',
+  '.....##.....'
+]
+const leech = [
+  '..##........##..',
+  '..#f#......#f#..',
+  '...#g######g#...',
+  '..#ffgggggggm#..',
+  '.#ffggggggggmm#.',
+  '.#gg########mm#.',
+  '.#m##wh##wh##m#.',
+  '.#mm#rr##rr#mm#.',
+  '..#mm######mm#..',
+  '...##ww##ww##...',
+  '....#w#..#w#....',
+  '....##....##....'
+]
+const splitter = [
+  '......####......',
+  '.....#hyyw#.....',
+  '....#hy#yyo#....',
+  '...#hy#yyooo#...',
+  '..#yyo##ooooo#..',
+  '.#yoooo#ooorrd#.',
+  '#ooo#######rrrd#',
+  '#r##www#www##rd#',
+  '.#r##r###r##rd#.',
+  '..#rd##d###dd#..',
+  '...#dd##dddd#...',
+  '....#d#dddd#....',
+  '.....##dd##.....',
+  '......####......'
+]
+const diver = [
+  '......####......',
+  '#....#pppr#....#',
+  '##..#ppprrr#..##',
+  '#l##rrrrrrrr##l#',
+  '#vl##########lv#',
+  '.#va#wwyyww#av#.',
+  '..#a##oooo##a#..',
+  '...#rr####rr#...',
+  '....#rrddrr#....',
+  '.....#rddr#.....',
+  '......#dd#......',
+  '.......##.......'
+]
 const bug = [
   '..##........##..',
   '...##......##...',
@@ -67,6 +157,37 @@ function stamp(c, pattern, x, y, palette = colors) {
 
 export function drawSprite(kind, frame) {
   if (kind === 'lock') return texture(16, c => stamp(c, lock, 0, 1 + frame), true)
+  if (kind === 'carrot') return texture(16, c => stamp(c, carrot, 0, 0), true)
+  if (kind === 'heart') return texture(12, c => stamp(c, [
+    '.###....###.', '#wpp#..#prr#', '#pprr##rrrr#', '#prrrrrrrrr#', '#rrrrrrrrrd#',
+    '.#rrrrrrrd#.', '..#rrrrrd#..', '...#rrrd#...', '....#rd#....', '.....##.....'
+  ], 0, 1), true)
+  if (kind === 'backup') return texture(12, c => stamp(c, [
+    '..##....##..', '.#ww#..#ww#.', '.#ww#..#ww#.', '..#w#..#w#..', '..########..',
+    '.#wwwwwwww#.', '#wwwwwwwwww#', '#ww##ww##ww#', '#ww##ww##ww#', '.#wwwwwwww#.', '..########..'
+  ], 0, 0), true)
+  if (kind === 'leech') return texture(16, c => stamp(c, leech, 0, 1 + frame * 2), true)
+  if (kind === 'splitter') return texture(16, c => stamp(c, splitter, 0, frame), true)
+  if (kind === 'bit') return texture(8, c => stamp(c, ['..####..', '.#hyyw#.', '#yo##oo#', '#o#ww#o#', '.#rrrr#.', '..#dd#..', '...##...'], 0, frame), true)
+  if (kind === 'diver') return texture(16, c => {
+    stamp(c, ['...#c#....#c#...', '...#w#....#w#...'], 0, frame)
+    stamp(c, diver, 0, 2 + frame)
+  }, true)
+  if (kind === 'flaky') return texture(16, c => stamp(c, ghost, 0, 1 + frame), true)
+  if (kind === 'bulwark') return texture(16, c => stamp(c, shield, 0, frame), true)
+  if (kind === 'wasp') return texture(16, c => {
+    for (const x of [0, 10]) {
+      stamp(c, ['.####.', '#wwcc#', '#ccc1#', '.#11#.', '..##..'], x, frame ? 5 : 0)
+    }
+    stamp(c, wasp, 2, 3 + frame)
+  }, true)
+  if (kind === 'decoy') return texture(16, c => {
+    for (let i = 2; i < 12; i++) {
+      c.fillStyle = '#ff334d'
+      c.fillRect(i, i, 3, 3)
+      c.fillRect(13 - i, i, 3, 3)
+    }
+  }, true)
   const red = kind === 'critical'
   return texture(red ? 24 : 16, c => {
     const y = red ? 5 : 1
@@ -84,57 +205,16 @@ export function drawSprite(kind, frame) {
       c.restore()
     }
     const palette = red ? colors : {
-      ...colors, '1': '#b01a4c', '2': '#f3405b', '3': '#ff956c',
-      ...(kind === 'flaky' && { '1': '#7041ac', '2': '#a463ff', '3': '#eeadff' })
+      ...colors, '1': '#b01a4c', '2': '#f3405b', '3': '#ff956c'
     }
     stamp(c, red ? crab : bug, red ? 2 : 0, y + frame, palette)
   }, true)
 }
 
-const maps = {}
 export function sprite(kind, size, parent) {
-  maps[kind] ??= [drawSprite(kind, 0), drawSprite(kind, 1)]
-  const image = new T.Sprite(new T.SpriteMaterial({ map: maps[kind][0], alphaTest: .1, transparent: false }))
+  const image = new T.Sprite(new T.SpriteMaterial({ map: drawSprite(kind, 0), alphaTest: .1, transparent: false }))
   image.scale.setScalar(size)
   image.position.y = size * .48
   parent.add(image)
   return image
-}
-
-export function boss() {
-  const root = new T.Group()
-  const body = sprite('critical', 4.9, root)
-  shadow(root, 6)
-  const plates = []
-  const armor = texture(16, c => stamp(c, [
-    '....########....',
-    '..##pppppppr##..',
-    '.#prrrrrrrrrrd#.',
-    '#prrrrrrrrrrrrd#',
-    '#rrrrrrrrrrrrdd#',
-    '#rrrrrrrrrrdddd#',
-    '.#dddddddddddd#.',
-    '...##########...'
-  ], 0, 4), true)
-  for (let i = 0; i < 3; i++) {
-    const plate = new T.Group()
-    const panel = new T.Sprite(new T.SpriteMaterial({ map: armor, transparent: false, alphaTest: .1 }))
-    panel.scale.setScalar(1.64)
-    plate.add(panel)
-    sprite('lock', .8, plate).position.set(0, 0, .1)
-    root.add(plate)
-    plates.push(plate)
-  }
-  return { root, animate(t, hits, age) {
-    plates.forEach((plate, i) => {
-      const peel = i === hits - 1 ? Math.min(age * 2, 1) : 0
-      plate.visible = i >= hits || (i === hits - 1 && peel < 1)
-      const side = [1, -1, 0][i]
-      plate.position.set(side * (1.5 + peel * 2), 3.6 - hits * .31 + peel * (side ? -2 : 2), .42)
-      plate.scale.setScalar(1 - peel)
-    })
-    body.material.map = maps.critical[Math.floor(t * 6) % 2]
-    body.scale.setScalar(4.9 - hits * .5)
-    body.position.y = body.scale.x * .48
-  } }
 }

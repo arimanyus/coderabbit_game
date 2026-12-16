@@ -38,16 +38,51 @@ export function chime() {
   ;[392, 523, 659, 784, 1047].forEach((hz, i) => tone(hz, .27, 'square', .18, .075 * i))
 }
 
-export function soundtrack(run, event) {
-  if (event) {
-    tone(820, .032, 'triangle', .54, 0, 110)
-    if (event.ride) chime()
-    else if (event.target) tone(notes[Math.min(7, run.chain - 1)], .2, 'square', .27)
-    else tone(185, .14, 'triangle', .54, 0, 85)
+export function soundtrack(run) {
+  if (!enabled || !context) return
+  for (let i = run.events.length - 1; i >= 0; i--) {
+    const e = run.events[i]
+    if (e.tick !== run.tick) break
+    if (e.type === 'join' || e.type === 'lock' || e.type === 'ride' || e.type === 'chip') chime()
+    if (e.type === 'ready') {
+      tone(784, .12, 'sine', .32)
+      tone(1175, .19, 'sine', .32, .08)
+    }
+    if (e.type === 'supply') tone(440, .34, 'triangle', .38, 0, 1760)
+    if (e.type === 'drain') tone(580, .38, 'sawtooth', .16, 0, 70)
+    if (e.type === 'drop') {
+      for (let j = 0; j < 8; j++) tone(105, .09, 'triangle', .46, j * .073, 44)
+    }
+    if (e.type === 'carrot') {
+      const pitch = 620 + run.carrots * 90
+      tone(pitch, .09, 'square', .12)
+      tone(pitch * 1.5, .11, 'triangle', .26, .055)
+    }
+    if (e.type === 'rush') {
+      tone(155, .5, 'sawtooth', .25, 0, 1245)
+      tone(1245, .22, 'square', .12, .32, 2489)
+    }
+    if (e.type === 'boss') {
+      tone(180, .52, 'sawtooth', .32, 0, 55)
+      tone(130, .48, 'square', .18, .21, 45)
+    }
+    if (e.type === 'secure') {
+      tone(72, .55, 'triangle', .75, 0, 520)
+      ;[523, 784, 1047, 1319, 1568].forEach((hz, j) => tone(hz, .32, 'sine', .38, j * .058))
+    }
+    if (e.type === 'life') tone(260, .42, 'square', .26, 0, 63)
+    if (e.type === 'hurt') tone(212, .19, 'sawtooth', .26, 0, 56)
+    if (e.type === 'dodge') tone(350, .09, 'sine', .17, 0, 730)
+    if (e.type === 'critical') tone(640, .14, 'square', .19, 0, 180)
+    if (e.type === 'pop' && run.tick % 3 === 0) tone(940, .053, 'triangle', .21, 0, 215)
   }
-  if (run.tick % 15) return
-  const beat = run.tick / 15
-  if (run.chain >= 3) tone(notes[[0, 2, 1, 2, 4, 2, 1, 2][beat % 8]], .18, 'square', .075)
-  if (run.chain >= 10 && beat % 2 === 0) tone([131, 110, 98, 110][(beat >> 2) % 4], .34, 'triangle', .46)
-  if (run.chain >= 20) tone(beat % 2 ? 1760 : 170, .105, 'triangle', .44, 0, beat % 2 ? 702 : 44)
+  const tempo = Math.max(9, 13 - run.chip)
+  if (run.tick % tempo) return
+  const beat = run.tick / tempo
+  if (beat % 2 === 0) {
+    tone(145, .17, 'sine', .54, 0, 48)
+    tone([131, 110, 98, 110][(beat >> 3) % 4], .34, 'triangle', .42)
+  } else tone(1660, .049, 'triangle', .15, 0, 600)
+  if (run.squad > 2) tone(notes[[0, 2, 1, 2, 4, 2, 1, 2][beat % 8]], .13, 'square', .072)
+  if (run.squad > 12) tone(notes[beat % 8], .09, 'sine', .14, .1)
 }

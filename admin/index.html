@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Merge Rush · Admin</title>
+  <link rel="icon" href="/coderabbit-mark.svg">
+  <link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/coderabbit-mark.svg" alt="" width="36" height="36">Merge Rush <span>Admin</span></div>
+    <button id="logout" hidden>Sign out</button>
+  </header>
+  <main>
+    <form id="login">
+      <h1>Player dashboard</h1>
+      <label for="password">Admin password</label>
+      <input id="password" type="password" required autocomplete="current-password">
+      <button type="submit">Sign in</button>
+    </form>
+    <p role="alert" id="error"></p>
+    <div id="panel" hidden>
+      <nav>
+        <button id="overviewTab" aria-pressed="true">Overview</button>
+        <button id="contactsTab" aria-pressed="false">Contacts <span id="contacts"></span></button>
+        <span id="status" role="status"></span>
+      </nav>
+      <section id="overview">
+        <div class="headline">
+          <h1>Player activity</h1>
+          <p>Unique browsers · UTC calendar days</p>
+        </div>
+        <dl class="live">
+          <div><dt>Online now</dt><dd id="online"></dd></div>
+          <div><dt>Playing now</dt><dd id="playing"></dd></div>
+          <div><dt>Today</dt><dd id="today"></dd></div>
+          <div><dt>Last 7 days</dt><dd id="weekly"></dd></div>
+          <div><dt>Last 30 days</dt><dd id="monthly"></dd></div>
+          <div><dt>All players</dt><dd id="players"></dd></div>
+        </dl>
+        <section class="history">
+          <div class="plot">
+            <h2>Daily players <small>Last 14 days</small></h2>
+            <div class="legend"><span>New</span><span>Returning</span></div>
+            <div id="chart" aria-label="Choose a day for details"></div>
+          </div>
+          <aside>
+            <h2 id="selected"></h2>
+            <dl class="detail">
+              <div><dt>New players</dt><dd id="new"></dd></div>
+              <div><dt>Returning players</dt><dd id="returning"></dd></div>
+              <div><dt>Endless runs</dt><dd id="endless"></dd></div>
+              <div><dt>Daily runs</dt><dd id="daily"></dd></div>
+              <div><dt>Scores posted</dt><dd id="posts"></dd></div>
+            </dl>
+          </aside>
+        </section>
+        <h2>Since tracking started</h2>
+        <dl class="totals">
+          <div><dt>Unique visitors</dt><dd id="visitors"></dd></div>
+          <div><dt>Runs started</dt><dd id="runs"></dd></div>
+          <div><dt>Runs per player</dt><dd id="average"></dd></div>
+          <div><dt>Verified posts</dt><dd id="verified"></dd></div>
+        </dl>
+        <p>Online includes visible game tabs seen in the last 45 seconds. Playing excludes paused runs and menus.
+          Players are browsers that started a run. Clearing browser data or changing devices can count someone again.</p>
+      </section>
+      <section id="private" hidden>
+        <div class="headline">
+          <h1>Private contacts</h1>
+          <button id="refresh">Refresh</button>
+        </div>
+        <p>Players who shared an email with a verified score. One entry per email, most recent submission shown. Addresses are self-reported, not verified.</p>
+        <ul id="list"></ul>
+        <div class="paging">
+          <button id="prev">Previous</button><span id="page"></span><button id="next">Next</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/admin/main.js"></script>
+</body>
+</html>

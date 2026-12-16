@@ -1,174 +1,277 @@
 import * as T from 'three'
 import { mesh, texture } from './art.js'
-import { distance, END, random } from './game.js'
+import { makeArena } from './arenas.js'
+import { sceneryPass } from './ascii.js'
+import { distance, END, HZ, random } from './game.js'
 
-// One scrolling print for the runway, independent of the formations on it.
-function paintRoad(c, s) {
-  const rand = random(431)
-  c.fillStyle = '#374563'
+// A continuous PCB under the raised data bus. Each diagonal trace ends in a plated via.
+function traces(c, size) {
+  const rand = random(170)
+  c.fillStyle = '#09575a'
+  c.fillRect(0, 0, size, size)
+  for (let i = 0; i < 32; i++) {
+    const x = i * 32 + 16
+    const y = 64 + 128 * Math.floor(rand() * 4)
+    const end = y + 192 + rand() * 240
+    const shift = i % 8 < 4 ? 88 : -88
+    c.strokeStyle = ['#0f7978', '#349792', '#4db8a7', '#d39746'][i % 4]
+    c.lineWidth = 7
+    c.beginPath()
+    c.moveTo(x, 0)
+    c.lineTo(x, y)
+    c.lineTo(x + shift, y + 88)
+    c.lineTo(x + shift, end)
+    c.moveTo(x, end + 64)
+    c.lineTo(x, size)
+    c.stroke()
+    for (const [a, b] of [[x + shift, end], [x, end + 64]]) {
+      c.fillStyle = '#053943'
+      c.beginPath()
+      c.arc(a, b, 10, 0, Math.PI * 2)
+      c.fill()
+      c.stroke()
+    }
+  }
+}
+
+function bus(c, s) {
+  c.fillStyle = '#1d2c44'
   c.fillRect(0, 0, s, s)
-  for (let i = 0; i < 22000; i++) {
-    c.fillStyle = i % 2 ? '#242c481f' : '#90a1c320'
-    c.fillRect(rand() * s, rand() * s, rand() * 2, 2 + rand() * 6)
+  for (let i = 0; i < 8; i++) {
+    const y = i * 128
+    c.fillStyle = '#243650'
+    c.fillRect(104, y + 3, 816, 122)
+    c.fillStyle = '#2e415c'
+    c.fillRect(126, y + 5, 772, 3)
+    c.fillRect(508, y + 44, 8, 40)
   }
-  for (const x of [0, 512]) {
-    c.fillStyle = '#313e58'
-    c.fillRect(x, 0, 2, s)
-    c.fillStyle = '#4b5a75'
-    c.fillRect(x, 0, 512, 2)
-  }
-  for (const sign of [-1, 1]) {
-    c.save()
-    if (sign < 0) { c.translate(s, 0); c.scale(-1, 1) }
-    c.fillStyle = '#24344c'
-    c.fillRect(0, 0, 80, s)
-    c.fillStyle = '#c1dae4'
-    c.fillRect(75, 0, 8, s)
-    c.fillStyle = '#78c6d5'
-    c.fillRect(14, 0, 6, s)
-    for (let y = 0; y < s; y += 128) {
-      c.fillStyle = '#142238'
-      c.fillRect(28, y, 32, 118)
-      c.fillStyle = '#50627a'
-      for (let i = 0; i < 9; i++) c.fillRect(28, y + i * 13, 32, 6)
+  for (let side = 0; side < 2; side++) {
+    c.fillStyle = '#0e1a2e'
+    c.fillRect(0, 0, 86, s)
+    c.fillStyle = '#e39940'
+    c.fillRect(83, 0, 5, s)
+    for (let y = 0; y < s; y += 64) {
+      c.fillStyle = y % 256 ? '#d6934a' : '#ffcd6e'
+      c.fillRect(13, y + 4, 54, 41)
+      c.fillStyle = '#ffe6a3'
+      c.fillRect(16, y + 6, 48, 6)
     }
     for (let y = 0; y < s; y += 512) {
-      c.fillStyle = '#72809a'
-      c.fillRect(284, y, 5, 152)
-      c.fillStyle = '#26344f'
-      c.fillRect(294, y, 5, 512)
-      c.fillStyle = '#8191a9'
+      c.strokeStyle = '#38627a'
+      c.lineWidth = 4
       for (let i = 0; i < 3; i++) {
-        const top = y + i * 30 + 65
+        const x = 110 + i * 24
         c.beginPath()
-        c.moveTo(104, top + 20)
-        c.lineTo(154, top)
-        c.lineTo(154, top + 14)
-        c.lineTo(104, top + 34)
-        c.fill()
+        c.moveTo(x, y)
+        c.lineTo(x, y + 136)
+        c.lineTo(x + 56, y + 192)
+        c.lineTo(x + 56, y + 365 - i * 32)
+        c.stroke()
+        c.beginPath()
+        c.arc(x + 56, y + 375 - i * 32, 9, 0, Math.PI * 2)
+        c.stroke()
       }
-      c.fillStyle = '#ffd570'
-      c.fillRect(503, y, 6, 62)
     }
-    c.restore()
+    c.translate(s, 0)
+    c.scale(-1, 1)
   }
 }
 
-function paintSky(c, s) {
-  const sky = c.createLinearGradient(0, 0, 0, s * .45)
-  sky.addColorStop(0, '#118dda')
-  sky.addColorStop(.48, '#64d8ff')
-  sky.addColorStop(1, '#fffbd0')
-  c.fillStyle = sky
-  c.fillRect(0, 0, s, s)
-  const rand = random(821)
-  for (let i = 0; i < 28; i++) {
-    const x = rand() * s, y = (rand() * .28 + .045) * s
-    const span = rand() * 150 + 50
-    c.fillStyle = i % 3 ? '#faffffdd' : '#b2ebff'
-    for (let j = 0; j < 7; j++) {
-      const h = (.1 + rand() * .15) * span * Math.sin(j / 7 * Math.PI)
-      c.beginPath()
-      c.ellipse(x + span * j / 7, y - h, span * .16, h + 2, 0, 0, Math.PI * 2)
-      c.fill()
-    }
-    c.fillRect(x - .1 * span, y - 3, span * 1.2, 4)
-  }
-}
-
-// Static geometry is batched by stretch: towers, rails, signs and reflections
-// share one draw call, and wrap behind the camera instead of being rebuilt.
-function stretch() {
-  const rand = random(77)
-  const parts = []
-  const add = (color, x, y, z, w, h, d, tilt = 0) => parts.push({ color, x, y, z, w, h, d, tilt })
-  const pale = 0xe5f3ff, blue = 0x2876af, dark = 0x213652, orange = 0xff5a18
+function components(material) {
+  const block = new T.Group()
+  const parts = [[], []]
+  const box = (color, x, y, z, w, h, d) => parts[0].push({ color, x, y, z, w, h, d })
+  const can = (color, x, y, z, r, h) => parts[1].push({ color, x, y, z, w: r, h, d: r })
+  const ink = 0x111e31, steel = 0x8096a8, gold = 0xe7953b, ceramic = 0xf8e6bd
+  box(ink, 0, -.45, 0, 8.74, .88, 72)
   for (const side of [-1, 1]) {
-    const edge = side * 4.33
-    add(dark, edge, -.31, 0, .52, .95, 72)
-    add(0x8cb5ce, edge, .19, 0, .38, .13, 72)
-    add(pale, edge, .61, 0, .16, .13, 72)
-    add(0x17d8dc, edge - side * .18, .07, 0, .1, .095, 72)
-    for (let z = -36; z < 36; z += 3) {
-      add(dark, edge, .41, z, .17, .54, .2)
-      add(z % 6 ? orange : pale, edge - .11 * side, .27, z + 1.5, .16, .18, 2.99)
-      if (z % 18 === 0) {
-        add(dark, edge + side * .45, 2.1, z, .13, 4.6, .15)
-        add(blue, edge + side * .45, 3.8, z, .22, 1.52, .21)
-        add(dark, edge + side * .04, 4.61, z, 1.18, .14, .22, -side * .32)
-        add(0xfff1c6, edge - side * .36, 4.68, z, .54, .13, .26, -side * .32)
-      }
+    const edge = side * 4.4
+    box(ink, edge, -.26, 0, .24, .92, 72)
+    box(0x39efc8, edge, .19, 0, .16, .048, 72)
+    for (let z = -36; z < 36; z += 1.5) {
+      box(gold, side * 4.82, -.37, z, .78, .14, .48)
+      box(gold, side * 5.2, -.55, z, .16, .5, .48)
     }
-    for (let row = 0; row < 3; row++) {
-      for (let i = 0; i < 10; i++) {
-        const z = i * 7.2 - 34 + rand() * 2
-        const x = side * (10 + row * 7 + rand() * 4)
-        const height = 5 + rand() * (11 + row * 7)
-        const top = height - 9
-        const w = 2.7 + rand() * 2.9
-        const glass = [0x407ab0, 0x539fba, 0x338aab, 0x5589bc][i % 4]
-        add(glass, x, top - height / 2, z, w, height, 4)
-        add(pale, x, top, z, w + .2, .42, 4.26)
-        add(rand() > .6 ? orange : blue, x + .43, top + .47, z, w * .55, .6, 2.9)
-        add(pale, x - side * w / 2, top - height / 2, z, .29, height, 3.88)
-        add(0x28567b, x - side * w / 2, top - height / 2, z + 1.92, .32, height, .31)
-        if (i % 3 === 0) {
-          add(pale, x, top + 1, z, .12, 3.6, .12)
-          add(orange, x, top + 2.8, z, .2, .45, .2)
-        }
-        for (let y = top - 1; y > -8; y -= 1.06) {
-          add(i % 3 ? 0x29517b : 0x237d9e, x - .19 * side, y, z + 2, w - .62, .55, .062)
-          add(glass, x - side * (w / 2 + .16), y, z, .06, .54, 3.8)
-          if (rand() > .6) add(0xffdd98, x, y, z + 2.04, .56, .52, .08)
-        }
+    for (let i = 0; i < 6; i++) {
+      const z = i * 12 - 30
+      const x = side * 7.85
+      // Ceramic sockets, dark silicon dies and tightly spaced copper pins.
+      box(ink, x, -.57, z, 3.58, .6, 4.4)
+      box(0x243451, x, -.03, z, 3.24, .6, 4.1)
+      box(0x0e172a, x, .3, z, 2.84, .18, 3.5)
+      box(0x396176, x, .41, z, 1.98, .05, 2.36)
+      for (let j = 0; j < 10; j++) {
+        const pin = z - 1.8 + j * .4
+        box(gold, x - side * 1.94, -.59, pin, .64, .22, .19)
+        box(0xffcd72, x - side * 1.79, -.33, pin, .38, .43, .19)
       }
-    }
-    for (let j = 0; j < 180; j++) {
-      add(j % 3 ? 0x3fd4dd : 0xc0f7f3, side * (5 + rand() * 28), -7.95, rand() * 72 - 36,
-        rand() * 1.9 + .35, .02, .09 + rand() * .14)
+      for (let j = 0; j < 4; j++) {
+        box(i % 2 ? 0x62ffe4 : gold, x, .45, z - .6 + .4 * j, 1.45, .08, .13)
+      }
+      for (let j = 0; j < 2; j++) {
+        const a = side * (6.4 + j * 1.95), b = z + 4.36
+        const h = (i + j) % 2 ? 2.45 : 1.85
+        can(ink, a, h / 2 - .8, b, .77, h)
+        can(side === 1 ? 0x196080 : 0x244876, a, h / 2 - .72, b, .78, h - .32)
+        can(steel, a, h - .78, b, .72, .22)
+        can(0xd6e3e0, a, h - .66, b, .6, .04)
+        box(steel, a, h - .63, b, .07, .02, 1)
+        box(steel, a, h - .63, b, 1, .02, .07)
+      }
+      const bank = side * 13.25
+      box(ink, bank, -.5, z, 4.76, .65, 8)
+      for (let j = 0; j < 8; j++) {
+        const a = bank + (j - 3.5) * .54
+        const h = i % 2 ? 2.8 : 1.6
+        box(0x356080, a, h / 2 - .25, z, .28, h, 7.6)
+        box(0x84c0ca, a, h - .22, z, .29, .08, 7.6)
+      }
+      for (let j = 0; j < 5; j++) {
+        const a = side * (5.73 + j * .86)
+        box(steel, a, -.62, z - 4.46, .49, .28, 1.11)
+        box(j === 2 ? 0xff6423 : ceramic, a, -.54, z - 4.46, .52, .34, .73)
+      }
     }
   }
-  const block = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), parts.length)
   const transform = new T.Object3D()
-  parts.forEach(({ color, x, y, z, w, h, d, tilt }, i) => {
-    transform.position.set(x, y, z)
-    transform.rotation.z = tilt
-    transform.scale.set(w, h, d)
-    transform.updateMatrix()
-    block.setMatrixAt(i, transform.matrix)
-    block.setColorAt(i, new T.Color(color))
+  parts.forEach((list, i) => {
+    const geo = i ? new T.CylinderGeometry(1, 1, 1, 16) : new T.BoxGeometry()
+    const batch = new T.InstancedMesh(geo, material, list.length)
+    list.forEach(({ color, x, y, z, w, h, d }, index) => {
+      transform.position.set(x, y, z)
+      transform.scale.set(w, h, d)
+      transform.updateMatrix()
+      batch.setMatrixAt(index, transform.matrix)
+      batch.setColorAt(index, new T.Color(color))
+    })
+    block.add(batch)
   })
   return block
 }
 
-export function makeTrack(scene) {
-  scene.background = texture(1024, paintSky)
-  scene.fog = new T.Fog(0xb9e5f6, 13, 67)
-  const coast = stretch()
-  const horizon = coast.clone()
-  scene.add(coast, horizon)
-  mesh(scene, new T.PlaneGeometry(180, 170), new T.MeshBasicMaterial({ color: 0x25b8cb }), 0, -8, -32).rotation.x = -Math.PI / 2
-  const map = texture(1024, paintRoad)
-  map.wrapT = T.RepeatWrapping
-  map.repeat.y = 8
-  map.anisotropy = 4
-  mesh(scene, new T.PlaneGeometry(8.66, 96), new T.MeshBasicMaterial({ map }), 0, 0, -36).rotation.x = -Math.PI / 2
-  const stripe = texture(512, (c, s) => {
-    c.fillStyle = '#10df9a'
+export function makeTrack(world, camera, renderer) {
+  const scene = world.parent
+  const dissolve = sceneryPass(renderer)
+  // Layer 1 holds just the surroundings. Normally both layers draw together.
+  camera.layers.enable(1)
+  for (const item of scene.children) if (item.isLight) item.layers.enable(1)
+  const horizons = ['#225a71', '#3a4892', '#a4563c']
+  const skies = horizons.map(color => texture(512, (c, s) => {
+    const sky = c.createLinearGradient(0, 0, 0, s * .36)
+    sky.addColorStop(0, '#06142e')
+    sky.addColorStop(.82, color)
+    c.fillStyle = sky
     c.fillRect(0, 0, s, s)
-    c.fillStyle = '#142644'
-    c.font = '900 108px sans-serif'
-    c.textAlign = 'center'
-    c.fillText('MERGE', 256, 295)
+    const rand = random(287)
+    for (let i = 0; i < 260; i++) {
+      c.fillStyle = i % 4 ? '#71eded50' : '#ffc97188'
+      c.fillRect(rand() * s, rand() * 132, 1.5, 1.5)
+    }
+  }))
+  scene.fog = new T.Fog(0x225a71, 14, 54)
+  const a = components(new T.MeshLambertMaterial()), b = a.clone()
+  world.add(a, b)
+  for (const block of [a, b]) block.traverse(item => item.layers.set(1))
+  function print(w, y, z, depth, map) {
+    const plane = mesh(world, new T.PlaneGeometry(w, depth), new T.MeshBasicMaterial({ map }), 0, y, z)
+    plane.rotation.x = -Math.PI / 2
+    return plane
+  }
+  const floor = texture(1024, traces)
+  const surface = texture(1024, bus)
+  for (const map of [floor, surface]) {
+    map.wrapS = map.wrapT = T.RepeatWrapping
+    map.anisotropy = 4
+  }
+  floor.repeat.set(6, 8)
+  surface.repeat.set(1, 8)
+  const pcb = print(72, -.8, -36, 96, floor)
+  pcb.layers.set(1)
+  const road = print(8.66, 0, -36, 96, surface)
+  const key = print(8.28, .02, 0, 5, texture(512, c => {
+    c.fillStyle = '#7df5bb'
+    c.fillRect(0, 0, 512, 512)
+    c.fillStyle = '#092240'
     for (const y of [0, 448]) for (let j = 0; j < 16; j++) c.fillRect(32 * j, y + j % 2 * 32, 32, 32)
+  }))
+  document.fonts.ready.then(() => {
+    const map = key.material.map
+    const c = map.image.getContext('2d')
+    c.font = '120px "Luckiest Guy", sans-serif'
+    c.textAlign = 'center'
+    c.fillText('MERGE', 256, 302)
+    map.needsUpdate = true
   })
-  const finish = mesh(scene, new T.PlaneGeometry(8.28, 5), new T.MeshBasicMaterial({ map: stripe }), 0, .02)
-  finish.rotation.x = -Math.PI / 2
-  return (d, home) => {
-    map.offset.y = (d % 12) / 12
-    coast.position.z = d % 72 - 18
-    horizon.position.z = coast.position.z - 72
-    finish.visible = !home
-    finish.position.z = d - distance(END)
+  const boardColors = [0xffffff, 0x84aaff, 0xffde85]
+  const roadColors = [0xffffff, 0xaad4ff, 0xffc3b3]
+  const arenas = new Map()
+  const black = new T.Color(0x000000)
+  const daylight = new T.Color()
+  const nextRoad = new T.Color()
+  let active
+  return (run, d, secure, time, reduced) => {
+    const { tick, chip, traveled } = run
+    const boss = run.bosses.find(b => tick > b.start - HZ && tick < b.end)
+    const theme = boss?.arena
+    const ascii = theme?.startsWith('ascii')
+    // Start the dissolve one second before combat. After the last hit, reveal
+    // the upcoming chip directly instead of briefly cutting back to the old one.
+    const last = boss?.locks.at(-1).tick
+    const weight = boss ? T.MathUtils.smoothstep(tick, boss.start - HZ, boss.start + 12)
+      * (1 - T.MathUtils.smoothstep(tick, last, boss.end)) : 0
+    const next = boss?.end === END && tick >= last
+    const current = (chip - 1) % skies.length
+    const palette = next ? chip % skies.length : current
+    const scroll = d + traveled
+    a.position.z = scroll % 72 - 18
+    b.position.z = a.position.z - 72
+    key.position.z = d - distance(END, chip)
+    surface.offset.y = floor.offset.y = (scroll % 12) / 12
+    daylight.set(horizons[palette])
+    active?.hide()
+    a.visible = b.visible = pcb.visible = true
+    scene.background = skies[palette]
+    scene.fog.color.copy(daylight)
+    pcb.material.color.setHex(boardColors[palette])
+    road.material.map = surface
+    road.material.color.setHex(secure ? 0x99ffdb : roadColors[current])
+    if (next) road.material.color.lerp(nextRoad.setHex(roadColors[palette]), 1 - weight)
+    // Keep the original road in the full-resolution foreground in both ASCII sets.
+    road.layers.set(ascii ? 0 : 1)
+    if (!boss) {
+      active = undefined
+      return renderer.render(scene, camera)
+    }
+
+    if (weight < 1) {
+      camera.layers.set(1)
+      renderer.render(scene, camera)
+    }
+    if (ascii) {
+      scene.background = black
+      scene.fog.color.copy(black)
+    } else {
+      if (!arenas.has(theme)) arenas.set(theme, makeArena(theme, world, camera))
+      active = arenas.get(theme)
+      a.visible = b.visible = pcb.visible = false
+      active.show(scroll, time, reduced, weight)
+      scene.background = active.sky
+      scene.fog.color.set(active.horizon)
+      road.material.map = active.road
+      active.road.offset.y = surface.offset.y
+      road.material.color.setHex(0xffffff)
+      if (weight === 1) return renderer.render(scene, camera)
+    }
+
+    camera.layers.set(1)
+    dissolve(scene, camera, theme, time, weight)
+    scene.background = null
+    scene.fog.color.lerp(daylight, 1 - weight)
+    camera.layers.set(0)
+    renderer.autoClear = false
+    renderer.clearDepth()
+    renderer.render(scene, camera)
+    renderer.autoClear = true
+    camera.layers.enable(1)
   }
 }
