@@ -346,6 +346,90 @@ test('loss explains why the run ended and shares a score to beat in another brow
   expect(errors).toEqual([])
 })
 
+test('without WebGL: plays through gates, backup, a boss and a restart', async ({ playwright, baseURL }, info) => {
+  const browser = await playwright.chromium.launch({ channel: info.project.use.channel, args: ['--disable-webgl'] })
+  try {
+    const page = await browser.newPage({ ...phone, baseURL })
+    const errors = []
+    await open(page, '/', errors)
+    await button(page, 'Start run').tap()
+    await expect(button(page, 'Pause')).toBeVisible()
+    await page.touchscreen.tap(90, 500)
+    await page.clock.fastForward(360)
+    const world = page.locator('#world')
+    expect(await world.evaluate(el => {
+      const ctx = el.getContext('2d')
+      return ctx && ctx.getImageData(el.width / 2, el.height / 2, 1, 1).data[2] > 0
+    })).toBe(true)
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('/src/view.js')))).toBe(false)
+    await page.screenshot({ path: info.outputPath('canvas-gates.png') })
+    await page.clock.fastForward(3890)
+    await expect(page.locator('#squad')).toHaveText('5')
+    await button(page, 'Call backup').tap()
+    await page.clock.fastForward(720)
+    await expect(page.locator('#squad')).toHaveText('10')
+    await page.clock.fastForward(1990)
+    await expect(button(page, 'Carrot rush')).toBeEnabled()
+    await page.clock.fastForward(6550)
+    await expect(page.locator('#enemy')).toHaveText('Glitchwing')
+    await page.screenshot({ path: info.outputPath('canvas-boss.png') })
+    await button(page, 'Pause').tap()
+    await button(page, 'Restart').tap()
+    await page.clock.fastForward(30000)
+    await expect(page.getByLabel('Player name')).toBeVisible()
+    await expect(page.locator('#error')).toBeHidden()
+    expect(errors).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('a throwing graphics API still starts a daily run', async ({ page }) => {
+  const errors = []
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      if (type === 'webgl2') throw new Error('GPU disabled')
+      return getContext.call(this, type, options)
+    }
+  })
+  await open(page, '/', errors)
+  await button(page, 'Daily run').click()
+  await expect(button(page, 'Pause')).toBeVisible()
+  await page.clock.fastForward(300)
+  await button(page, 'Pause').click()
+  await expect(page.locator('#kicker')).toHaveText('Daily')
+  await expect(page.locator('#error')).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test('losing the 3D context keeps the run and steering intact', async ({ page }, info) => {
+  const errors = []
+  await open(page, '/', errors)
+  await button(page, 'Start run').click()
+  await expect(button(page, 'Pause')).toBeVisible()
+  await page.mouse.click(310, 540)
+  await page.clock.fastForward(2000)
+  await expect(page.locator('#squad')).toHaveText('5')
+  const world = page.locator('#world')
+  const score = await page.locator('#score').textContent()
+  await world.evaluate(el => {
+    const gl = el.getContext('webgl2')
+    if (!gl) throw new Error('Expected the 3D renderer to be active before context loss')
+    gl.getExtension('WEBGL_lose_context').loseContext()
+  })
+  await expect.poll(() => world.evaluate(el => !!el.getContext('2d'))).toBe(true)
+  await expect(page.locator('#score')).toHaveText(score)
+  await page.mouse.click(900, 540)
+  await page.clock.fastForward(2600)
+  await expect(page.locator('#stage')).toContainText('5 → 12')
+  await page.screenshot({ path: info.outputPath('canvas-resume.png') })
+  await page.clock.fastForward(1000)
+  await expect(page.locator('#squad')).toHaveText('12')
+  await expect(page.locator('#error')).toBeHidden()
+  expect(errors).toEqual([])
+})
+
 test('private admin counts playing browsers, protects emails and signs out', async ({ browser, page }, info) => {
   await page.goto('/admin/')
   const password = page.getByLabel('Admin password')

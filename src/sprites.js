@@ -1,5 +1,3 @@
-import * as T from 'three'
-import { texture } from './art.js'
 import { carrot } from './bosses.js'
 
 const ink = '#161329'
@@ -147,7 +145,7 @@ const lock = [
   '.##############.'
 ]
 
-function stamp(c, pattern, x, y, palette = colors) {
+export function stamp(c, pattern, x, y, palette = colors) {
   pattern.forEach((line, j) => [...line].forEach((key, i) => {
     if (key === '.') return
     c.fillStyle = palette[key]
@@ -155,41 +153,49 @@ function stamp(c, pattern, x, y, palette = colors) {
   }))
 }
 
-export function drawSprite(kind, frame) {
-  if (kind === 'lock') return texture(16, c => stamp(c, lock, 0, 1 + frame), true)
-  if (kind === 'carrot') return texture(16, c => stamp(c, carrot, 0, 0), true)
-  if (kind === 'heart') return texture(12, c => stamp(c, [
+export function bitmap(size, paint, height = size) {
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = height
+  paint(canvas.getContext('2d'), size)
+  return canvas
+}
+
+export function spriteImage(kind, frame = 0) {
+  if (kind === 'lock') return bitmap(16, c => stamp(c, lock, 0, 1 + frame))
+  if (kind === 'carrot') return bitmap(16, c => stamp(c, carrot, 0, 0))
+  if (kind === 'heart') return bitmap(12, c => stamp(c, [
     '.###....###.', '#wpp#..#prr#', '#pprr##rrrr#', '#prrrrrrrrr#', '#rrrrrrrrrd#',
     '.#rrrrrrrd#.', '..#rrrrrd#..', '...#rrrd#...', '....#rd#....', '.....##.....'
-  ], 0, 1), true)
-  if (kind === 'backup') return texture(12, c => stamp(c, [
+  ], 0, 1))
+  if (kind === 'backup') return bitmap(12, c => stamp(c, [
     '..##....##..', '.#ww#..#ww#.', '.#ww#..#ww#.', '..#w#..#w#..', '..########..',
     '.#wwwwwwww#.', '#wwwwwwwwww#', '#ww##ww##ww#', '#ww##ww##ww#', '.#wwwwwwww#.', '..########..'
-  ], 0, 0), true)
-  if (kind === 'leech') return texture(16, c => stamp(c, leech, 0, 1 + frame * 2), true)
-  if (kind === 'splitter') return texture(16, c => stamp(c, splitter, 0, frame), true)
-  if (kind === 'bit') return texture(8, c => stamp(c, ['..####..', '.#hyyw#.', '#yo##oo#', '#o#ww#o#', '.#rrrr#.', '..#dd#..', '...##...'], 0, frame), true)
-  if (kind === 'diver') return texture(16, c => {
+  ], 0, 0))
+  if (kind === 'leech') return bitmap(16, c => stamp(c, leech, 0, 1 + frame * 2))
+  if (kind === 'splitter') return bitmap(16, c => stamp(c, splitter, 0, frame))
+  if (kind === 'bit') return bitmap(8, c => stamp(c, ['..####..', '.#hyyw#.', '#yo##oo#', '#o#ww#o#', '.#rrrr#.', '..#dd#..', '...##...'], 0, frame))
+  if (kind === 'diver') return bitmap(16, c => {
     stamp(c, ['...#c#....#c#...', '...#w#....#w#...'], 0, frame)
     stamp(c, diver, 0, 2 + frame)
-  }, true)
-  if (kind === 'flaky') return texture(16, c => stamp(c, ghost, 0, 1 + frame), true)
-  if (kind === 'bulwark') return texture(16, c => stamp(c, shield, 0, frame), true)
-  if (kind === 'wasp') return texture(16, c => {
+  })
+  if (kind === 'flaky') return bitmap(16, c => stamp(c, ghost, 0, 1 + frame))
+  if (kind === 'bulwark') return bitmap(16, c => stamp(c, shield, 0, frame))
+  if (kind === 'wasp') return bitmap(16, c => {
     for (const x of [0, 10]) {
       stamp(c, ['.####.', '#wwcc#', '#ccc1#', '.#11#.', '..##..'], x, frame ? 5 : 0)
     }
     stamp(c, wasp, 2, 3 + frame)
-  }, true)
-  if (kind === 'decoy') return texture(16, c => {
+  })
+  if (kind === 'decoy') return bitmap(16, c => {
     for (let i = 2; i < 12; i++) {
       c.fillStyle = '#ff334d'
       c.fillRect(i, i, 3, 3)
       c.fillRect(13 - i, i, 3, 3)
     }
-  }, true)
+  })
   const red = kind === 'critical'
-  return texture(red ? 24 : 16, c => {
+  return bitmap(red ? 24 : 16, c => {
     const y = red ? 5 : 1
     for (let s = 0; s < 2; s++) {
       c.save()
@@ -208,13 +214,61 @@ export function drawSprite(kind, frame) {
       ...colors, '1': '#b01a4c', '2': '#f3405b', '3': '#ff956c'
     }
     stamp(c, red ? crab : bug, red ? 2 : 0, y + frame, palette)
-  }, true)
+  })
 }
 
-export function sprite(kind, size, parent) {
-  const image = new T.Sprite(new T.SpriteMaterial({ map: drawSprite(kind, 0), alphaTest: .1, transparent: false }))
-  image.scale.setScalar(size)
-  image.position.y = size * .48
-  parent.add(image)
-  return image
+export function paintGate(c, option, selected) {
+  const add = option[0] === '+'
+  const accent = add ? '#62f5ff' : '#ffe173'
+  const color = add ? '#006fcd' : '#ef4c0c'
+  c.save()
+  c.clearRect(0, 0, c.canvas.width, c.canvas.height)
+  c.scale(c.canvas.width / 512, c.canvas.height / 256)
+  c.fillStyle = selected ? '#fff' : '#09234a'
+  c.beginPath()
+  c.moveTo(0, 256)
+  c.lineTo(0, 30)
+  c.lineTo(30, 0)
+  c.lineTo(482, 0)
+  c.lineTo(512, 30)
+  c.lineTo(512, 256)
+  c.lineTo(490, 256)
+  c.lineTo(490, 161)
+  c.lineTo(22, 161)
+  c.lineTo(22, 256)
+  c.fill()
+  c.fillStyle = color
+  c.fillRect(10, 28, 492, 126)
+  c.fillRect(29, 10, 454, 22)
+  c.fillStyle = accent
+  c.fillRect(31, 11, 450, 7)
+  c.fillRect(11, 149, 490, 7)
+  c.fillRect(22, 161, 468, 6)
+  c.fillStyle = `${color}4a`
+  c.fillRect(22, 167, 468, 89)
+  c.fillStyle = accent
+  for (const x of [4, 495]) c.fillRect(x, 164, 13, 92)
+  c.fillStyle = 'white'
+  c.beginPath()
+  c.ellipse(98, 104, 39, 31, 0, 0, Math.PI * 2)
+  c.ellipse(82, 69, 11, 33, -.28, 0, Math.PI * 2)
+  c.ellipse(114, 69, 11, 33, .28, 0, Math.PI * 2)
+  c.fill()
+  c.fillStyle = color
+  for (const x of [78, 109]) c.fillRect(x, 99, 8, 11)
+  c.fillStyle = '#fff'
+  c.textAlign = 'center'
+  c.font = '136px "Luckiest Guy", sans-serif'
+  c.fillText(option, 279, 142, 248)
+  if (selected) {
+    c.beginPath()
+    c.moveTo(420, 70)
+    c.lineTo(444, 96)
+    c.lineTo(468, 70)
+    c.strokeStyle = '#fff'
+    c.lineWidth = 12
+    c.stroke()
+  }
+  c.restore()
+  return accent
 }

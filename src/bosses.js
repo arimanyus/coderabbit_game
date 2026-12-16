@@ -1,8 +1,5 @@
-import * as T from 'three'
-
-// Half-patterns are reflected around the center seam. A row of like pixels
-// becomes a single extruded block, so even the crown needs only one draw call.
-const palette = {
+// Both renderers reflect each boss's half-pattern around its center seam.
+export const palette = {
   '#': 0x100d28, k: 0x221b46, a: 0x43238b, b: 0x7441dc, v: 0xab70ff, l: 0xe3c3ff,
   w: 0xfff5ce, s: 0xa2c5ee, t: 0x426096, r: 0xff253f, d: 0x981544, p: 0xff8179,
   o: 0xff7014, y: 0xffc126, h: 0xfff483, g: 0x6dd900, m: 0x00855a, f: 0xcaff54,
@@ -237,36 +234,7 @@ export const carrot = [
   '###.............'
 ]
 
-const cube = new T.BoxGeometry()
-const paint = new T.MeshLambertMaterial({ fog: false })
-function blocks(rows, depth, mirror = false) {
-  const parts = []
-  const transform = new T.Object3D()
-  rows.forEach((line, y) => {
-    const row = mirror ? line + [...line].reverse().join('') : line
-    for (let x = 0; x < row.length;) {
-      const key = row[x]
-      let end = x + 1
-      while (row[end] === key) end++
-      if (key !== '.') {
-        const z = key === '#' ? 0 : key === 'k' ? .3 : 'yhwr'.includes(key) ? 1.2 : .86
-        transform.position.set((x + end - row.length) / 2, (rows.length - 1) / 2 - y, z / 2)
-        transform.scale.set(end - x, 1, depth + z)
-        transform.updateMatrix()
-        parts.push({ matrix: transform.matrix.clone(), color: new T.Color(palette[key]) })
-      }
-      x = end
-    }
-  })
-  const shape = new T.InstancedMesh(cube, paint, parts.length)
-  parts.forEach(({ matrix, color }, i) => {
-    shape.setMatrixAt(i, matrix)
-    shape.setColorAt(i, color)
-  })
-  return shape
-}
-
-const designs = {
+export const designs = {
   'Kernel King': [king, fist],
   Glitchwing: [moth, wing],
   Lockjaw: [jaw, pincer],
@@ -275,47 +243,16 @@ const designs = {
   'Fork Bomb': [slime, slime]
 }
 
-export function createBoss(name) {
-  const [face, arm] = designs[name]
-  const kingBoss = face === king
-  const flying = face === moth
-  const root = new T.Group()
-  const body = blocks(face, 5, true)
-  const left = blocks(arm, 3, face === slime)
-  const right = left.clone()
-  right.scale.x = -1
-  root.add(body, left, right)
-  const fans = []
-  if (face === rotor) {
-    for (const side of [-1, 1]) {
-      const fan = blocks(['........##', '#hhhhhhhyy', '##########'], 2, true)
-      fan.position.set(side * 13, 8, 0)
-      fans.push(fan)
-      root.add(fan)
-    }
+export function armPose(name, side, t) {
+  const flying = name === 'Glitchwing', crown = name === 'Kernel King'
+  const pulse = Math.sin(t * (flying ? 12 : 4) + (flying || side < 0 ? 0 : 1))
+  const x = side * (crown ? 16.4 : 13.4)
+  if (name === 'Fork Bomb') return { x: side * (14 + pulse * 2), y: pulse * 6, angle: 0 }
+  if (name === 'Cache Kraken') return { x, y: -3 + pulse * 4, angle: side * .6 * pulse }
+  if (name === 'Rotor Rex') return { x, y: 1.8, angle: t * 4 * side }
+  return {
+    x, y: (crown ? -7 : 0) + pulse * 1.55,
+    angle: side * ((flying ? .32 : .15) * pulse + (crown ? .45 : .1)),
+    tilt: side * (flying ? .52 * pulse - .25 : -.16)
   }
-  function pose(t, impact = 0) {
-    for (const fan of fans) fan.rotation.y = t * 21
-    root.rotation.y = Math.sin(t * 2.6) * .17
-    body.rotation.z = Math.sin(t * 2) * .055 - impact * .18
-    body.position.y = Math.sin(t * 3) * .74 + impact * 2.3
-    for (const [i, part] of [left, right].entries()) {
-      const side = i ? 1 : -1
-      const pulse = Math.sin(t * (flying ? 12 : 4) + (flying ? 0 : i))
-      part.position.set(side * (kingBoss ? 16.4 : 13.4), (kingBoss ? -7 : 0) + pulse * 1.55, flying ? -2 : 4)
-      part.rotation.z = side * ((flying ? .32 : .15) * pulse + (kingBoss ? .45 : .1))
-      part.rotation.y = side * (flying ? .52 * pulse - .25 : -.16)
-      if (face === slime) {
-        part.scale.setScalar(.48)
-        part.position.set(side * (14 + pulse * 2), pulse * 6, 3)
-      } else if (face === kraken) {
-        part.position.y = -3 + pulse * 4
-        part.rotation.z = side * .6 * pulse
-      } else if (face === rotor) {
-        part.position.y = 1.8
-        part.rotation.z = t * 4 * side
-      }
-    }
-  }
-  return { root, pose }
 }

@@ -1,13 +1,13 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { beetle, box, flat, mesh, rabbit, shadow, texture } from './art.js'
-import { createBoss } from './bosses.js'
+import { beetle, box, drawSprite, flat, mesh, rabbit, shadow, sprite, texture } from './art.js'
+import { createBoss } from './boss-model.js'
 import { airTraffic } from './air.js'
-import { drawSprite, sprite } from './sprites.js'
+import { paintGate } from './sprites.js'
+import { dangerZones, formation, unit } from './staging.js'
 import { makeTrack } from './track.js'
-import { BLAST, END, HOLD, HZ, MAX, PIGGYBACK, RECRUITS, RIDE, clamp, currentBoss, distance, gateSide, ghostX, lockRadius, lockX, mounted, protectedTeam, rushing } from './game.js'
+import { END, HOLD, HZ, MAX, PIGGYBACK, RECRUITS, RIDE, clamp, currentBoss, distance, gateSide, ghostX, lockRadius, lockX, mounted, protectedTeam, rushing } from './game.js'
 
-const unit = v => clamp(v, 0, 1)
 const plane = new T.PlaneGeometry()
 const down = -Math.PI / 2
 
@@ -73,61 +73,7 @@ function gatePanel() {
     const key = option + selected
     if (key === previous) return
     previous = key
-    const add = option[0] === '+'
-    const accent = add ? '#62f5ff' : '#ffe173'
-    const color = add ? '#006fcd' : '#ef4c0c'
-    const c = label.image.getContext('2d')
-    c.reset()
-    c.scale(1, 2)
-    c.fillStyle = selected ? '#fff' : '#09234a'
-    c.beginPath()
-    c.moveTo(0, 256)
-    c.lineTo(0, 30)
-    c.lineTo(30, 0)
-    c.lineTo(482, 0)
-    c.lineTo(512, 30)
-    c.lineTo(512, 256)
-    c.lineTo(490, 256)
-    c.lineTo(490, 161)
-    c.lineTo(22, 161)
-    c.lineTo(22, 256)
-    c.fill()
-    c.fillStyle = color
-    c.fillRect(10, 28, 492, 126)
-    c.fillRect(29, 10, 454, 22)
-    c.fillStyle = accent
-    c.fillRect(31, 11, 450, 7)
-    c.fillRect(11, 149, 490, 7)
-    c.fillRect(22, 161, 468, 6)
-    c.fillStyle = `${color}4a`
-    c.fillRect(22, 167, 468, 89)
-    c.fillStyle = accent
-    for (const x of [4, 495]) c.fillRect(x, 164, 13, 92)
-    // A rabbit silhouette reads as "squad" without needing a line of text.
-    c.fillStyle = 'white'
-    c.beginPath()
-    c.ellipse(98, 104, 39, 31, 0, 0, Math.PI * 2)
-    c.ellipse(82, 69, 11, 33, -.28, 0, Math.PI * 2)
-    c.ellipse(114, 69, 11, 33, .28, 0, Math.PI * 2)
-    c.fill()
-    c.fillStyle = color
-    for (const x of [78, 109]) c.fillRect(x, 99, 8, 11)
-    c.fillStyle = '#fff'
-    c.textAlign = 'center'
-    c.font = '136px "Luckiest Guy", sans-serif'
-    c.save()
-    c.translate(279, 142)
-    c.fillText(option, 0, 0, 248)
-    c.restore()
-    if (selected) {
-      c.beginPath()
-      c.moveTo(420, 70)
-      c.lineTo(444, 96)
-      c.lineTo(468, 70)
-      c.strokeStyle = '#fff'
-      c.lineWidth = 12
-      c.stroke()
-    }
+    const accent = paintGate(label.image.getContext('2d'), option, selected)
     label.needsUpdate = true
     foot.material.color.set(accent)
     foot.material.opacity = selected ? .84 : .28
@@ -135,8 +81,8 @@ function gatePanel() {
   return { group, set }
 }
 
-export function createView(canvas) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+export function createView(canvas, context) {
+  const renderer = new T.WebGLRenderer({ canvas, context, antialias: true })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(54, 1, .1, 105)
   const world = new T.Group()
@@ -157,7 +103,6 @@ export function createView(canvas) {
     world.scale.x = width
   }
   resize()
-  window.addEventListener('resize', resize)
   const gates = [gatePanel(), gatePanel()]
   for (const gate of gates) world.add(gate.group)
 
@@ -250,30 +195,17 @@ export function createView(canvas) {
     ring.position.set(x * width, .062, 0)
     ring.material.color.setHex(rushing(run) ? 0xff7a17 : protectedTeam(run) ? 0x64ffee : 0xffc327)
     ring.scale.setScalar(scale * (riding ? 1.5 : 1))
-    const cols = clamp(Math.ceil(Math.sqrt(2 * (run.squad - 1))), 1, 9)
-    const spacing = run.squad - 1 > 4 * cols ? .46 : .61
-    const seats = run.squad > 9 ? [0, 8, 2, 6, 4] : [0, 1, 2, 3, 4]
-    for (let i = 0; i < run.squad - 1; i++) {
-      const row = Math.floor(i / cols)
-      const offset = (i % cols) - (Math.min(cols, run.squad - 1 - row * cols) - 1) / 2
-      const tail = tick ? ghostX(run.trace, tick - 3 - row * 2) : x
-      const spread = (cols - 1) * .32
-      const edge = (width < 1 ? 3.16 : 3.63) - spread
-      const rx = clamp(tail, -edge, edge) + offset * .64
-      const z = -1.04 - row * spacing - .11 * (i % 2)
-      const step = Math.abs(Math.sin(t * 11 - row * .8 + i * .13))
-      const y = .19 * step
+    formation(run, t, width < 1, (rx, y, z, seat, i) => {
       runners(rx, y, z, .324 * scale)
       shadows(rx, .027, z, .76 * scale, .61, 1, down)
-      const seat = seats.indexOf(i)
-      if (seat >= 0 && seat < run.riders) {
+      if (seat >= 0) {
         const left = run.riderEnd - tick
         const leap = reduced ? 1 : unit(Math.min(PIGGYBACK - left - seat * 2, left) / 14)
         const lift = .56 + .66 * Math.sin(leap * Math.PI)
         const size = .36 * scale * unit(leap * 3)
         riders(rx, y + lift * scale, z - .06, size, size, size, 0, .13 * Math.sin(t * 8 + i))
       }
-    }
+    })
     ghost.visible = !!run.challenge
     if (ghost.visible) {
       ghost.scale.setScalar(.54 * scale)
@@ -390,11 +322,8 @@ export function createView(canvas) {
     lock.visible = safe.visible && !wall
     decoy.visible = !!next && fight.name === 'Kernel King'
     if (next && (bombing || wall)) {
-      const zones = bombing ? [[next.target - BLAST, next.target + BLAST]]
-        : [[-4, next.x - lockRadius(run)], [next.x + lockRadius(run), 4]]
       const z = Math.min(10, (next.tick - tick) * .17)
-      for (const [left, right] of zones) {
-        const lo = Math.max(-4, left), hi = Math.min(4, right)
+      for (const [lo, hi] of dangerZones(run, fight, next)) {
         warning((lo + hi) / 2, .04, 5, (hi - lo) * width, 12, 1, down)
         for (const x of [lo, hi]) border(x, .055, 5, .065, 12, 1, down)
         const markers = Math.ceil((hi - lo) / 1.15)
@@ -429,6 +358,11 @@ export function createView(canvas) {
       }
     }
     renderTrack(run, d, secure, t, reduced)
+  }
+  window.addEventListener('resize', resize)
+  draw.dispose = () => {
+    window.removeEventListener('resize', resize)
+    renderer.dispose()
   }
   return draw
 }

@@ -2,7 +2,8 @@ import * as T from 'three'
 import { mesh, texture } from './art.js'
 import { makeArena } from './arenas.js'
 import { sceneryPass } from './ascii.js'
-import { distance, END, HZ, random } from './game.js'
+import { distance, END, random } from './game.js'
+import { arenaTransition } from './staging.js'
 
 // A continuous PCB under the raised data bus. Each diagonal trace ends in a plated via.
 function traces(c, size) {
@@ -210,18 +211,10 @@ export function makeTrack(world, camera, renderer) {
   const nextRoad = new T.Color()
   let active
   return (run, d, secure, time, reduced) => {
-    const { tick, chip, traveled } = run
-    const boss = run.bosses.find(b => tick > b.start - HZ && tick < b.end)
-    const theme = boss?.arena
+    const { chip, traveled } = run
+    const { theme, weight, next, palette } = arenaTransition(run)
     const ascii = theme?.startsWith('ascii')
-    // Start the dissolve one second before combat. After the last hit, reveal
-    // the upcoming chip directly instead of briefly cutting back to the old one.
-    const last = boss?.locks.at(-1).tick
-    const weight = boss ? T.MathUtils.smoothstep(tick, boss.start - HZ, boss.start + 12)
-      * (1 - T.MathUtils.smoothstep(tick, last, boss.end)) : 0
-    const next = boss?.end === END && tick >= last
     const current = (chip - 1) % skies.length
-    const palette = next ? chip % skies.length : current
     const scroll = d + traveled
     a.position.z = scroll % 72 - 18
     b.position.z = a.position.z - 72
@@ -238,7 +231,7 @@ export function makeTrack(world, camera, renderer) {
     if (next) road.material.color.lerp(nextRoad.setHex(roadColors[palette]), 1 - weight)
     // Keep the original road in the full-resolution foreground in both ASCII sets.
     road.layers.set(ascii ? 0 : 1)
-    if (!boss) {
+    if (!theme) {
       active = undefined
       return renderer.render(scene, camera)
     }

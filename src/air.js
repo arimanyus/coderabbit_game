@@ -1,7 +1,6 @@
 import * as T from 'three'
-import { box, flat, matte, mesh, shadow } from './art.js'
+import { box, flat, matte, mesh, shadow, sprite } from './art.js'
 import { APPROACH, clamp, distance, helicopter, incomingDrop } from './game.js'
-import { sprite } from './sprites.js'
 
 const dark = matte(0x152044), red = matte(0xff314d), steel = matte(0x8aa0bc)
 const gold = flat(0xffce37), white = matte(0xfff9dd)

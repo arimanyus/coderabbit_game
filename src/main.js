@@ -5,7 +5,7 @@ import { presence } from './presence.js'
 import { sound, unlock, chime, soundtrack } from './audio.js'
 
 const $ = id => document.getElementById(id)
-const canvas = $('world')
+let canvas = $('world')
 const dialog = $('dialog')
 const touch = matchMedia('(pointer: coarse)')
 const format = n => n.toLocaleString('en-US')
@@ -81,25 +81,71 @@ function home() {
   $('instruction').textContent = touch.matches ? 'Drag to steer · Collect 6 carrots for Rush' : '← → Steer    /    Space Backup    /    C Rush'
 }
 
-async function start(seed = 42, challenge = null) {
+async function loadView() {
+  try {
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
+    if (gl) {
+      const { createView } = await import('./view.js')
+      const view = createView(canvas, gl)
+      if (!gl.isContextLost()) {
+        canvas.addEventListener('webglcontextlost', useCanvas, { once: true })
+        draw = view
+        return
+      }
+      view.dispose()
+    }
+  } catch (error) {
+    console.warn('Switching to the 2D renderer.', error)
+  }
+  await useCanvas()
+}
+
+async function useCanvas() {
   if (loading) return
+  loading = true
+  canvas.removeEventListener('webglcontextlost', useCanvas)
+  const previousView = draw
+  draw = null
+  try {
+    previousView?.dispose()
+  } catch (error) {
+    console.warn('Could not release the previous renderer.', error)
+  }
+  try {
+    const { createCanvasView } = await import('./canvas-view.js')
+    // A canvas that acquired a GPU context can't switch to 2D in place.
+    const next = canvas.cloneNode()
+    draw = createCanvasView(next)
+    canvas.replaceWith(next)
+    canvas = next
+    bindSteering()
+    drag = null
+    lastDraw = 0
+    lastFrame = performance.now()
+    if (mode !== 'home' && !scheduled) scheduled = requestAnimationFrame(frame)
+  } catch (error) {
+    if (mode !== 'home') home()
+    $('error').hidden = false
+    console.error(error)
+  } finally {
+    loading = false
+  }
+}
+
+async function start(seed = 42, challenge = null) {
+  if (loading || $('play').disabled) return
   unlock()
   dialog.close()
   if (!draw) {
-    loading = true
+    $('error').hidden = true
     const label = $('play').querySelector('span')
     const previousLabel = label.textContent
     label.textContent = 'Loading…'
     $('play').disabled = $('dailyRun').disabled = true
     try {
-      const { createView } = await import('./view.js')
-      draw = createView(canvas)
-    } catch (error) {
-      $('error').hidden = false
-      console.error(error)
-      return
+      await loadView()
+      if (!draw) return
     } finally {
-      loading = false
       $('play').disabled = $('dailyRun').disabled = false
       label.textContent = previousLabel
     }
@@ -457,7 +503,7 @@ function update() {
 }
 function frame(now) {
   scheduled = mode === 'running' ? requestAnimationFrame(frame) : 0
-  if (mode === 'home') return
+  if (mode === 'home' || !draw) return
   const delta = Math.max(0, now - lastFrame)
   lastFrame = now
   if (mode === 'running') {
@@ -471,33 +517,42 @@ function frame(now) {
     hud()
     if (run.challenge ? run.tick === run.end : run.cause) finish()
   } else if (lastDraw) return
-  draw(run, profile.reduced, scarves[profile.scarf], previous?.at)
+  try {
+    draw(run, profile.reduced, scarves[profile.scarf], previous?.at)
+  } catch (error) {
+    if (!draw.dispose) throw error
+    console.warn('Switching to the 2D renderer.', error)
+    useCanvas()
+  }
   lastDraw = now
 }
 window.addEventListener('resize', () => {
   lastDraw = 0
   if (mode !== 'home' && !scheduled) scheduled = requestAnimationFrame(frame)
 })
-canvas.onpointerdown = e => {
-  if (!e.isPrimary || e.button !== 0) return
-  if (mode === 'home') play()
-  if (mode !== 'running') return
-  canvas.setPointerCapture(e.pointerId)
-  drag = { x: e.clientX, aim: run.aim, moved: false }
+function bindSteering() {
+  canvas.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return
+    if (mode === 'home') play()
+    if (mode !== 'running') return
+    canvas.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, aim: run.aim, moved: false }
+  }
+  canvas.onpointermove = e => {
+    if (!drag || !e.isPrimary) return
+    const scale = 9 / Math.min(canvas.clientWidth, canvas.clientHeight * .78)
+    if (Math.abs(e.clientX - drag.x) < 3 && !drag.moved) return
+    run.aim = clamp(drag.aim + (e.clientX - drag.x) * scale, -3, 3)
+    drag = { x: e.clientX, aim: run.aim, moved: true }
+  }
+  canvas.onpointerup = e => {
+    if (!drag || drag.moved || !e.isPrimary) return
+    const offset = e.clientX - canvas.clientWidth / 2
+    run.aim = Math.abs(offset) < 12 ? 0 : Math.sign(offset) * 1.8
+  }
+  canvas.onlostpointercapture = () => { drag = null }
 }
-canvas.onpointermove = e => {
-  if (!drag || !e.isPrimary) return
-  const scale = 9 / Math.min(canvas.clientWidth, canvas.clientHeight * .78)
-  if (Math.abs(e.clientX - drag.x) < 3 && !drag.moved) return
-  run.aim = clamp(drag.aim + (e.clientX - drag.x) * scale, -3, 3)
-  drag = { x: e.clientX, aim: run.aim, moved: true }
-}
-canvas.onpointerup = e => {
-  if (!drag || drag.moved || !e.isPrimary) return
-  const offset = e.clientX - canvas.clientWidth / 2
-  run.aim = Math.abs(offset) < 12 ? 0 : Math.sign(offset) * 1.8
-}
-canvas.onlostpointercapture = () => { drag = null }
+bindSteering()
 window.addEventListener('keydown', e => {
   if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return
   if ((e.code === 'Space' || e.code === 'KeyC') && mode === 'running') {

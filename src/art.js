@@ -1,17 +1,28 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { bitmap, spriteImage } from './sprites.js'
 
-export function texture(size, paint, pixel = false) {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  paint(canvas.getContext('2d'), size)
+function mapImage(canvas) {
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  if (pixel) {
-    map.magFilter = map.minFilter = T.NearestFilter
-    map.generateMipmaps = false
-  }
   return map
+}
+
+export const texture = (size, paint) => mapImage(bitmap(size, paint))
+
+export function drawSprite(kind, frame) {
+  const map = mapImage(spriteImage(kind, frame))
+  map.magFilter = map.minFilter = T.NearestFilter
+  map.generateMipmaps = false
+  return map
+}
+
+export function sprite(kind, size, parent) {
+  const image = new T.Sprite(new T.SpriteMaterial({ map: drawSprite(kind), alphaTest: .1, transparent: false }))
+  image.scale.setScalar(size)
+  image.position.y = size * .48
+  parent.add(image)
+  return image
 }
 
 export function mesh(parent, geo, mat, x = 0, y = 0, z = 0) {
