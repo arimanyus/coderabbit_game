@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mesh, texture } from './art.js'
-import { makeArena } from './arenas.js'
+import { ARENA_KINDS, makeArena } from './arenas.js'
 import { sceneryPass } from './ascii.js'
 import { distance, END, random } from './game.js'
 import { arenaTransition } from './staging.js'
@@ -8,8 +8,9 @@ import { arenaTransition } from './staging.js'
 // A continuous PCB under the raised data bus. Each diagonal trace ends in a plated via.
 function traces(c, size) {
   const rand = random(170)
+  c.scale(size / 1024, size / 1024)
   c.fillStyle = '#09575a'
-  c.fillRect(0, 0, size, size)
+  c.fillRect(0, 0, 1024, 1024)
   for (let i = 0; i < 32; i++) {
     const x = i * 32 + 16
     const y = 64 + 128 * Math.floor(rand() * 4)
@@ -23,7 +24,7 @@ function traces(c, size) {
     c.lineTo(x + shift, y + 88)
     c.lineTo(x + shift, end)
     c.moveTo(x, end + 64)
-    c.lineTo(x, size)
+    c.lineTo(x, 1024)
     c.stroke()
     for (const [a, b] of [[x + shift, end], [x, end + 64]]) {
       c.fillStyle = '#053943'
@@ -36,8 +37,9 @@ function traces(c, size) {
 }
 
 function bus(c, s) {
+  c.scale(s / 1024, s / 1024)
   c.fillStyle = '#1d2c44'
-  c.fillRect(0, 0, s, s)
+  c.fillRect(0, 0, 1024, 1024)
   for (let i = 0; i < 8; i++) {
     const y = i * 128
     c.fillStyle = '#243650'
@@ -48,16 +50,16 @@ function bus(c, s) {
   }
   for (let side = 0; side < 2; side++) {
     c.fillStyle = '#0e1a2e'
-    c.fillRect(0, 0, 86, s)
+    c.fillRect(0, 0, 86, 1024)
     c.fillStyle = '#e39940'
-    c.fillRect(83, 0, 5, s)
-    for (let y = 0; y < s; y += 64) {
+    c.fillRect(83, 0, 5, 1024)
+    for (let y = 0; y < 1024; y += 64) {
       c.fillStyle = y % 256 ? '#d6934a' : '#ffcd6e'
       c.fillRect(13, y + 4, 54, 41)
       c.fillStyle = '#ffe6a3'
       c.fillRect(16, y + 6, 48, 6)
     }
-    for (let y = 0; y < s; y += 512) {
+    for (let y = 0; y < 1024; y += 512) {
       c.strokeStyle = '#38627a'
       c.lineWidth = 4
       for (let i = 0; i < 3; i++) {
@@ -73,7 +75,7 @@ function bus(c, s) {
         c.stroke()
       }
     }
-    c.translate(s, 0)
+    c.translate(1024, 0)
     c.scale(-1, 1)
   }
 }
@@ -96,7 +98,6 @@ function components(material) {
     for (let i = 0; i < 6; i++) {
       const z = i * 12 - 30
       const x = side * 7.85
-      // Ceramic sockets, dark silicon dies and tightly spaced copper pins.
       box(ink, x, -.57, z, 3.58, .6, 4.4)
       box(0x243451, x, -.03, z, 3.24, .6, 4.1)
       box(0x0e172a, x, .3, z, 2.84, .18, 3.5)
@@ -135,16 +136,19 @@ function components(material) {
     }
   }
   const transform = new T.Object3D()
+  const tint = new T.Color()
   parts.forEach((list, i) => {
-    const geo = i ? new T.CylinderGeometry(1, 1, 1, 16) : new T.BoxGeometry()
+    const geo = i ? new T.CylinderGeometry(1, 1, 1, 10) : new T.BoxGeometry()
     const batch = new T.InstancedMesh(geo, material, list.length)
     list.forEach(({ color, x, y, z, w, h, d }, index) => {
       transform.position.set(x, y, z)
       transform.scale.set(w, h, d)
       transform.updateMatrix()
       batch.setMatrixAt(index, transform.matrix)
-      batch.setColorAt(index, new T.Color(color))
+      batch.setColorAt(index, tint.setHex(color))
     })
+    batch.matrixAutoUpdate = false
+    batch.updateMatrix()
     block.add(batch)
   })
   return block
@@ -153,22 +157,28 @@ function components(material) {
 export function makeTrack(world, camera, renderer) {
   const scene = world.parent
   const dissolve = sceneryPass(renderer)
+  const maxAniso = Math.min(2, renderer.capabilities.getMaxAnisotropy())
   // Layer 1 holds just the surroundings. Normally both layers draw together.
   camera.layers.enable(1)
   for (const item of scene.children) if (item.isLight) item.layers.enable(1)
   const horizons = ['#225a71', '#3a4892', '#a4563c']
-  const skies = horizons.map(color => texture(512, (c, s) => {
-    const sky = c.createLinearGradient(0, 0, 0, s * .36)
-    sky.addColorStop(0, '#06142e')
-    sky.addColorStop(.82, color)
-    c.fillStyle = sky
-    c.fillRect(0, 0, s, s)
-    const rand = random(287)
-    for (let i = 0; i < 260; i++) {
-      c.fillStyle = i % 4 ? '#71eded50' : '#ffc97188'
-      c.fillRect(rand() * s, rand() * 132, 1.5, 1.5)
-    }
-  }))
+  const skies = horizons.map(color => {
+    const map = texture(256, (c, s) => {
+      const sky = c.createLinearGradient(0, 0, 0, s * .36)
+      sky.addColorStop(0, '#06142e')
+      sky.addColorStop(.82, color)
+      c.fillStyle = sky
+      c.fillRect(0, 0, s, s)
+      const rand = random(287)
+      for (let i = 0; i < 180; i++) {
+        c.fillStyle = i % 4 ? '#71eded50' : '#ffc97188'
+        c.fillRect(rand() * s, rand() * s * .26, 1.5, 1.5)
+      }
+    })
+    map.generateMipmaps = false
+    map.minFilter = T.LinearFilter
+    return map
+  })
   scene.fog = new T.Fog(0x225a71, 14, 54)
   const a = components(new T.MeshLambertMaterial()), b = a.clone()
   world.add(a, b)
@@ -178,18 +188,23 @@ export function makeTrack(world, camera, renderer) {
     plane.rotation.x = -Math.PI / 2
     return plane
   }
-  const floor = texture(1024, traces)
-  const surface = texture(1024, bus)
+  const floor = texture(512, traces)
+  const surface = texture(512, bus)
   for (const map of [floor, surface]) {
     map.wrapS = map.wrapT = T.RepeatWrapping
-    map.anisotropy = 4
+    map.anisotropy = maxAniso
   }
   floor.repeat.set(6, 8)
   surface.repeat.set(1, 8)
   const pcb = print(72, -.8, -36, 96, floor)
   pcb.layers.set(1)
+  pcb.matrixAutoUpdate = false
+  pcb.updateMatrix()
   const road = print(8.66, 0, -36, 96, surface)
-  const key = print(8.28, .02, 0, 5, texture(512, c => {
+  road.matrixAutoUpdate = false
+  road.updateMatrix()
+  const key = print(8.28, .02, 0, 5, texture(256, c => {
+    c.scale(.5, .5)
     c.fillStyle = '#7df5bb'
     c.fillRect(0, 0, 512, 512)
     c.fillStyle = '#092240'
@@ -210,7 +225,8 @@ export function makeTrack(world, camera, renderer) {
   const daylight = new T.Color()
   const nextRoad = new T.Color()
   let active
-  return (run, d, secure, time, reduced) => {
+
+  function render(run, d, secure, time, reduced, lowDetail = false) {
     const { chip, traveled } = run
     const { theme, weight, next, palette } = arenaTransition(run)
     const ascii = theme?.startsWith('ascii')
@@ -244,10 +260,10 @@ export function makeTrack(world, camera, renderer) {
       scene.background = black
       scene.fog.color.copy(black)
     } else {
-      if (!arenas.has(theme)) arenas.set(theme, makeArena(theme, world, camera))
+      if (!arenas.has(theme)) arenas.set(theme, makeArena(theme, world, camera, maxAniso))
       active = arenas.get(theme)
       a.visible = b.visible = pcb.visible = false
-      active.show(scroll, time, reduced, weight)
+      active.show(scroll, time, reduced || lowDetail, weight)
       scene.background = active.sky
       scene.fog.color.set(active.horizon)
       road.material.map = active.road
@@ -267,4 +283,21 @@ export function makeTrack(world, camera, renderer) {
     renderer.autoClear = true
     camera.layers.enable(1)
   }
+
+  render.arenaKinds = ARENA_KINDS
+  render.prewarmArena = kind => {
+    if (!arenas.has(kind)) arenas.set(kind, makeArena(kind, world, camera, maxAniso))
+  }
+  render.prewarmShaders = () => {
+    for (const arena of arenas.values()) {
+      arena.bank.visible = true
+      arena.sheet.visible = true
+    }
+    dissolve.prewarm()
+  }
+  render.finishPrewarm = () => {
+    for (const arena of arenas.values()) arena.hide()
+  }
+  render.dispose = () => dissolve.dispose()
+  return render
 }

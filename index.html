@@ -5,9 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101528">
   <meta name="description" content="Race across endless circuit boards. Multiply your squad, patch pixel bugs and chase the daily high score.">
-  <meta property="og:title" content="Merge Rush · CodeRabbit">
-  <meta property="og:description" content="Build a rabbit squad and race through pixel bug armies.">
-  <meta property="og:image" content="/carrot.svg">
+  <link rel="canonical" href="https://mergerush.fun/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Merge Rush">
+  <meta property="og:url" content="https://mergerush.fun/">
+  <meta property="og:title" content="Merge Rush by @indravahan · CodeRabbit">
+  <meta property="og:description" content="Multiply your rabbit squad, patch pixel bug armies, and chase the daily high score.">
+  <meta property="og:image" content="https://mergerush.fun/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Merge Rush by @indravahan — CodeRabbit arcade runner">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:creator" content="@indravahan">
+  <meta name="twitter:title" content="Merge Rush by @indravahan · CodeRabbit">
+  <meta name="twitter:description" content="Multiply your rabbit squad, patch pixel bug armies, and chase the daily high score.">
+  <meta name="twitter:image" content="https://mergerush.fun/og-image.jpg">
+  <meta name="twitter:image:alt" content="Merge Rush by @indravahan — CodeRabbit arcade runner">
   <title>Merge Rush by @indravahan · CodeRabbit</title>
   <link rel="icon" href="/coderabbit-mark.svg">
   <link rel="preload" as="image" href="/dawn.webp">
@@ -92,6 +106,27 @@
         <em>Backup</em>
       </button>
     </section>
+    <section id="loader" hidden aria-label="Loading game" aria-live="polite">
+      <div class="loader-grid" aria-hidden="true"></div>
+      <div class="loader-card">
+        <div class="loader-kicker">CHIP BOOT // PREWARM</div>
+        <div class="loader-title"><span>Merge</span> <span>Rush</span></div>
+        <div class="loader-stage" aria-hidden="true">
+          <div class="loader-runner">
+            <span class="loader-scarf"></span>
+            <svg><use href="#squad-icon"/></svg>
+          </div>
+          <div class="loader-pips"><i></i><i></i><i></i><i></i></div>
+          <div class="loader-trace"></div>
+        </div>
+        <div class="loader-bar"><div id="loadFill"></div></div>
+        <div class="loader-meta">
+          <span id="loadStep">Loading 3D engine</span>
+          <b id="loadPct">0%</b>
+        </div>
+      </div>
+    </section>
+
     <dialog id="dialog" aria-labelledby="heading">
       <button class="icon" id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button>
       <div class="eyebrow" id="kicker"></div>

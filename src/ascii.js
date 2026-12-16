@@ -12,24 +12,27 @@ function alphabet() {
     }
   })
   const map = new T.DataTexture(pixels, 80, 7, T.RedFormat)
+  map.magFilter = map.minFilter = T.NearestFilter
+  map.generateMipmaps = false
   map.needsUpdate = true
   return map
 }
 
-// Composite the scenery only. The track, actors and cues never go through
-// the character grid. Weather arenas use a regular image during the dissolve.
+// Composite the scenery only. Dedicated targets avoid framebuffer reallocation mid-run.
 export function sceneryPass(renderer) {
-  const frame = new T.WebGLRenderTarget(1, 1)
+  const opts = { stencilBuffer: false, generateMipmaps: false, minFilter: T.LinearFilter }
+  const asciiTarget = new T.WebGLRenderTarget(64, 64, { ...opts, magFilter: T.NearestFilter, minFilter: T.NearestFilter })
+  const weatherTarget = new T.WebGLRenderTarget(64, 64, opts)
   const grid = new T.Vector2()
   const screen = new T.Scene()
   const camera = new T.OrthographicCamera()
   camera.position.z = 1
   const overlay = { transparent: true, depthTest: false, depthWrite: false }
-  const weather = new T.MeshBasicMaterial({ ...overlay, map: frame.texture })
+  const weather = new T.MeshBasicMaterial({ ...overlay, map: weatherTarget.texture })
   const ascii = new T.ShaderMaterial({
     ...overlay,
     uniforms: {
-      image: { value: frame.texture }, letters: { value: alphabet() }, grid: { value: grid },
+      image: { value: asciiTarget.texture }, letters: { value: alphabet() }, grid: { value: grid },
       time: { value: 0 }, wave: { value: false }, opacity: { value: 1 }
     },
     vertexShader: `
@@ -66,26 +69,49 @@ export function sceneryPass(renderer) {
   const panel = new T.Mesh(new T.PlaneGeometry(2, 2), ascii)
   panel.frustumCulled = false
   screen.add(panel)
-  return (scene, view, arena, time, opacity) => {
+
+  function pass(scene, view, arena, time, opacity) {
     const { width, height } = renderer.domElement
+    let target
     if (arena.startsWith('ascii')) {
       const pixel = Math.max(1, Math.round(Math.min(width / 420, height / 580)))
       grid.set(width / (5 * pixel), height / (7 * pixel))
-      frame.setSize(Math.ceil(grid.x) * 2, Math.ceil(grid.y) * 2)
+      const tw = Math.max(1, Math.ceil(grid.x) * 2)
+      const th = Math.max(1, Math.ceil(grid.y) * 2)
+      if (asciiTarget.width !== tw || asciiTarget.height !== th) asciiTarget.setSize(tw, th)
+      target = asciiTarget
       panel.material = ascii
       ascii.uniforms.wave.value = arena === 'ascii-wave'
       ascii.uniforms.time.value = time
       ascii.uniforms.opacity.value = opacity
     } else {
-      frame.setSize(width, height)
+      // Half resolution during the brief 1-second arena dissolve cuts fill-rate by 4x.
+      const tw = Math.max(1, Math.ceil(width * .5))
+      const th = Math.max(1, Math.ceil(height * .5))
+      if (weatherTarget.width !== tw || weatherTarget.height !== th) weatherTarget.setSize(tw, th)
+      target = weatherTarget
       panel.material = weather
       weather.opacity = opacity
     }
-    renderer.setRenderTarget(frame)
+    renderer.setRenderTarget(target)
     renderer.render(scene, view)
     renderer.setRenderTarget(null)
     renderer.autoClear = false
     renderer.render(screen, camera)
     renderer.autoClear = true
   }
+
+  pass.prewarm = () => {
+    panel.material = ascii
+    renderer.compile(screen, camera)
+    panel.material = weather
+    renderer.compile(screen, camera)
+  }
+
+  pass.dispose = () => {
+    asciiTarget.dispose()
+    weatherTarget.dispose()
+  }
+
+  return pass
 }

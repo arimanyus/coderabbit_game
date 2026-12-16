@@ -30,6 +30,7 @@ const themes = {
   abyss: ['#007289', '#041c42', '#103953', '#61fff1'],
   storm: ['#21143e', '#57458b', '#221d46', '#dbc2ff']
 }
+const BURST_COLORS = ['#ffe461', '#fffcde', '#56ffdc']
 
 // Tile once rather than rasterizing text or circuit traces on every frame.
 function backdrop(ascii) {
@@ -66,19 +67,28 @@ function backdrop(ascii) {
 export function createCanvasView(canvas) {
   const c = canvas.getContext('2d', { alpha: false })
   if (!c) throw new Error('Canvas drawing is unavailable')
+  const mobile = matchMedia('(pointer: coarse)').matches
   const images = new Map()
+  const gradients = new Map()
   function image(key, make) {
-    if (!images.has(key)) images.set(key, make())
-    return images.get(key)
+    let img = images.get(key)
+    if (!img) { img = make(); images.set(key, img) }
+    return img
   }
   function pixels(rows, colors = inks, mirror = false) {
     const pattern = mirror ? rows.map(row => row + [...row].reverse().join('')) : rows
     return bitmap(pattern[0].length, ctx => stamp(ctx, pattern, 0, 0, colors), pattern.length)
   }
+  const shadowDisc = bitmap(32, ctx => {
+    ctx.fillStyle = '#05081d78'
+    ctx.beginPath()
+    ctx.ellipse(16, 16, 15, 7, 0, 0, 2 * Math.PI)
+    ctx.fill()
+  })
   const shell = pixels(beetle), heli = pixels(chopper)
   const board = c.createPattern(backdrop(false), 'repeat')
   let terminal
-  let w, h, scale, perspective
+  let w = 0, h = 0, scale, perspective
   // The same perspective transform places actors, pickup shadows and lane edges.
   const depth = z => 1 / (1 + z * perspective)
   const size = z => scale * depth(z)
@@ -104,12 +114,20 @@ export function createCanvasView(canvas) {
       c.stroke()
     }
   }
+  function softShadow(cx, cy, rx, ry) {
+    c.drawImage(shadowDisc, cx - rx, cy - ry, rx * 2, ry * 2)
+  }
   function blit(img, cx, bottom, width, height = width * img.height / img.width) {
     c.drawImage(img, cx - width / 2, bottom - height, width, height)
   }
   function sprite(kind, lane, z, width, lift = 0, frame = 0) {
     const img = image(kind + frame, () => spriteImage(kind, frame))
     blit(img, x(lane, z), y(z) - lift * size(z), width * size(z))
+  }
+  function gradient(key, make) {
+    let g = gradients.get(key)
+    if (!g) { g = make(); gradients.set(key, g) }
+    return g
   }
   function track(run, scroll, t) {
     const { theme, weight, palette } = arenaTransition(run)
@@ -141,11 +159,13 @@ export function createCanvasView(canvas) {
       c.save()
       c.globalAlpha = weight
       if (weather) {
-        const glow = c.createLinearGradient(0, 0, 0, h)
-        glow.addColorStop(0, weather[0])
-        glow.addColorStop(.27, weather[1])
-        glow.addColorStop(1, weather[0])
-        c.fillStyle = glow
+        c.fillStyle = gradient('w:' + theme, () => {
+          const glow = c.createLinearGradient(0, 0, 0, h)
+          glow.addColorStop(0, weather[0])
+          glow.addColorStop(.27, weather[1])
+          glow.addColorStop(1, weather[0])
+          return glow
+        })
         c.fillRect(-w / 2, 0, w, h)
       } else {
         terminal ??= c.createPattern(backdrop(true), 'repeat')
@@ -171,19 +191,21 @@ export function createCanvasView(canvas) {
       for (const s of [-1, 1]) strip(s * 4.03, s * 4.24, z, z + 1.3, '#ffc666')
     }
     if (weight < 1) {
-      const sky = c.createLinearGradient(0, 0, 0, h * .34)
-      sky.addColorStop(0, '#071431')
-      sky.addColorStop(.53, horizon)
-      sky.addColorStop(1, horizon + '00')
       c.globalAlpha = 1 - weight
-      c.fillStyle = sky
+      c.fillStyle = gradient('s:' + palette, () => {
+        const sky = c.createLinearGradient(0, 0, 0, h * .34)
+        sky.addColorStop(0, '#071431')
+        sky.addColorStop(.53, horizon)
+        sky.addColorStop(1, horizon + '00')
+        return sky
+      })
       c.fillRect(-w / 2, 0, w, h * .34)
       c.globalAlpha = 1
     }
     if (weather) {
       c.globalAlpha = weight * .8
       c.fillStyle = weather[3]
-      for (let i = 0; i < 86; i++) {
+      for (let i = 0; i < 64; i++) {
         const speed = theme === 'storm' ? 1.1 : theme === 'frost' ? .27 : -.26
         const py = ((i * .311 + t * speed + 16) % 1) * h
         c.fillRect((i * .673 % 1 - .5) * w + Math.sin(t + i) * 14, py, 2, theme === 'storm' ? 16 : 3)
@@ -315,7 +337,7 @@ export function createCanvasView(canvas) {
     blit(bunny, cx, foot, scale * 1.18)
     formation(run, t, true, (lane, jump, z, seat) => {
       const s = size(z), px = x(lane, z), py = y(z) - jump * s
-      oval(px, y(z), s * .33, s * .12, '#060c2170')
+      softShadow(px, y(z), s * .33, s * .14)
       blit(bunny, px, py, s * .56)
       if (seat >= 0) blit(rider, px, py - .58 * s, s * .61)
     })
@@ -325,12 +347,16 @@ export function createCanvasView(canvas) {
   }
 
   return (run, reduced, scarf, bestAt) => {
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(1200000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)))
-    w = Math.max(1, Math.round(canvas.clientWidth * ratio))
-    h = Math.max(1, Math.round(canvas.clientHeight * ratio))
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
+    const budget = mobile ? 650000 : 1000000
+    const ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 1.75, Math.sqrt(budget / Math.max(1, canvas.clientWidth * canvas.clientHeight)))
+    const nw = Math.max(1, Math.round(canvas.clientWidth * ratio))
+    const nh = Math.max(1, Math.round(canvas.clientHeight * ratio))
+    if (canvas.width !== nw || canvas.height !== nh) {
+      w = canvas.width = nw
+      h = canvas.height = nh
+      gradients.clear()
+    } else {
+      w = nw; h = nh
     }
     c.setTransform(1, 0, 0, 1, w / 2, 0)
     c.imageSmoothingEnabled = false
@@ -357,7 +383,7 @@ export function createCanvasView(canvas) {
       const step = reduced ? 0 : Math.sin(t * 19 + b.phase)
       const lift = b.kind === 'wasp' ? .46 : b.age < b.fall ? 2.7 * (1 - b.age / b.fall) : 0
       const width = b.critical ? 1.45 : b.armor || b.kind === 'splitter' ? 1.22 : b.kind === 'bit' ? .58 : .94
-      oval(x(b.x, b.z), y(b.z), width * size(b.z) * .48, size(b.z) * .12, '#03051978')
+      softShadow(x(b.x, b.z), y(b.z), width * size(b.z) * .48, size(b.z) * .14)
       c.globalAlpha = b.flash > tick ? .66 : 1
       sprite(b.kind, b.x, b.z, width, lift + .11 * Math.abs(step), Number(step > 0))
       c.globalAlpha = 1
@@ -368,7 +394,6 @@ export function createCanvasView(canvas) {
       sprite('carrot', item.x, z, 1.08, .2 + Math.sin(t * 7 + item.tick) * .11)
     }
     air(run, d, t)
-    // Keep both options readable through a swarm, right up to the crossing.
     const gate = run.gates[run.nextGate]
     const ahead = gate ? distance(gate.tick, chip) - d : Infinity
     if (ahead < 29 && !fight?.locks[fight.next]) {
@@ -376,7 +401,7 @@ export function createCanvasView(canvas) {
       c.imageSmoothingEnabled = true
       gate.options.forEach((option, i) => {
         const selected = gateSide(run.x) === i
-        const panel = image(option + selected, () => bitmap(384, ctx => paintGate(ctx, option, selected), 192))
+        const panel = image(option + selected, () => bitmap(256, ctx => paintGate(ctx, option, selected), 128))
         blit(panel, x(i ? 2.06 : -2.06, ahead), y(ahead), 4.06 * s, 2.24 * s)
       })
       c.imageSmoothingEnabled = false
@@ -386,8 +411,9 @@ export function createCanvasView(canvas) {
       const u = (tick - e.tick) / 24
       if (u >= 1) continue
       const s = size(e.z)
+      const hurt = e.type === 'hurt' || e.type === 'life'
       for (let i = 0; i < 7; i++) {
-        c.fillStyle = ['hurt', 'life'].includes(e.type) ? '#ff385e' : ['#ffe461', '#fffcde', '#56ffdc'][i % 3]
+        c.fillStyle = hurt ? '#ff385e' : BURST_COLORS[i % 3]
         c.fillRect(x(e.x, e.z) + Math.sin(i * 2.4) * s * u, y(e.z) - s * (.45 + Math.sin(Math.PI * u) + u * Math.cos(i * 2.4)),
           .14 * s * (1 - u), .14 * s * (1 - u))
       }

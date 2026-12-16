@@ -21,12 +21,15 @@ export function dangerZones(run, fight, next) {
   return []
 }
 
+const SEATS_WIDE = [0, 8, 2, 6, 4]
+const SEATS_NARROW = [0, 1, 2, 3, 4]
+
 // Follow the recorded path a little later in each row, keeping the whole squad on the road.
 export function formation(run, t, narrow, place) {
   const count = run.squad - 1
   const cols = clamp(Math.ceil(Math.sqrt(2 * count)), 1, 9)
   const spacing = count > 4 * cols ? .46 : .61
-  const seats = run.squad > 9 ? [0, 8, 2, 6, 4] : [0, 1, 2, 3, 4]
+  const seats = run.squad > 9 ? SEATS_WIDE : SEATS_NARROW
   const edge = (narrow ? 3.16 : 3.63) - (cols - 1) * .32
   for (let i = 0; i < count; i++) {
     const row = Math.floor(i / cols)

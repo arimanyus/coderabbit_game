@@ -5,8 +5,25 @@ import { presence } from './presence.js'
 import { sound, unlock, chime, soundtrack } from './audio.js'
 
 const $ = id => document.getElementById(id)
+const ui = {
+  app: $('app'), menu: $('menu'), hud: $('hud'), dialog: $('dialog'), error: $('error'),
+  audio: $('audio'), wardrobe: $('wardrobe'), info: $('info'), stop: $('stop'),
+  play: $('play'), dailyRun: $('dailyRun'), ranks: $('ranks'), invite: $('invite'), instruction: $('instruction'),
+  squad: $('squad'), formation: $('formation'), lives: $('lives'), score: $('score'), progress: $('progress'),
+  time: $('time'), stage: $('stage'), boss: $('boss'), enemy: $('enemy'), armor: $('armor'),
+  streak: $('streak'), combo: $('combo'), mult: $('mult'), feedback: $('feedback'),
+  charge: $('charge'), meter: $('meter'), scanState: $('scanState'),
+  rush: $('rush'), carrots: $('carrots'), backup: $('backup'), percent: $('percent'),
+  kicker: $('kicker'), heading: $('heading'), details: $('details'), options: $('options'), status: $('status'), dismiss: $('dismiss'),
+  loader: $('loader'), loadFill: $('loadFill'), loadStep: $('loadStep'), loadPct: $('loadPct')
+}
+const audioIcon = ui.audio.querySelector('use')
+const playLabel = ui.play.querySelector('span')
+const lifeHearts = Array.from(ui.lives.children)
+const meterCells = Array.from(ui.meter.children)
+
 let canvas = $('world')
-const dialog = $('dialog')
+const dialog = ui.dialog
 const touch = matchMedia('(pointer: coarse)')
 const format = n => n.toLocaleString('en-US')
 const scarves = [
@@ -28,6 +45,40 @@ function save() {
   try { localStorage.setItem(storage, JSON.stringify(profile)) } catch { /* Still playable in memory */ }
 }
 
+// Yield a macrotask so the browser paints loader updates without blocking paused test clocks.
+const yieldStep = () => new Promise(resolve => {
+  const ch = new MessageChannel()
+  ch.port1.onmessage = () => resolve()
+  ch.port2.postMessage(0)
+})
+
+function showLoader() {
+  ui.loader.classList.remove('done')
+  ui.loader.classList.toggle('reduced', profile.reduced)
+  ui.loader.hidden = false
+  setLoadProgress(6, 'Loading 3D engine')
+}
+
+function setLoadProgress(pct, label) {
+  const clamped = clamp(Math.round(pct), 0, 100)
+  ui.loadFill.style.transform = `scaleX(${Math.max(.06, clamped / 100)})`
+  if (ui.loadStep.textContent !== label) ui.loadStep.textContent = label
+  ui.loadPct.textContent = `${clamped}%`
+}
+
+function hideLoader() {
+  if (ui.loader.hidden) return
+  if (profile.reduced) {
+    ui.loader.hidden = true
+    return
+  }
+  ui.loader.classList.add('done')
+  const done = () => {
+    if (ui.loader.classList.contains('done')) ui.loader.hidden = true
+  }
+  ui.loader.addEventListener('transitionend', done, { once: true })
+}
+
 let draw, loading = false, scheduled = 0
 function invitation() {
   const race = /^#race\.(\d{1,8})\.(\d{1,12})$/.exec(location.hash)
@@ -41,11 +92,11 @@ let lastFrame = 0, lastDraw = 0, accumulator = 0
 
 function setSound() {
   sound(profile.audio)
-  $('audio').setAttribute('aria-label', profile.audio ? 'Mute sound' : 'Enable sound')
-  $('audio').querySelector('use').setAttribute('href', profile.audio ? '#sound' : '#muted')
+  ui.audio.setAttribute('aria-label', profile.audio ? 'Mute sound' : 'Enable sound')
+  audioIcon.setAttribute('href', profile.audio ? '#sound' : '#muted')
 }
 setSound()
-$('audio').onclick = () => {
+ui.audio.onclick = () => {
   profile.audio = !profile.audio
   setSound()
   unlock()
@@ -56,10 +107,10 @@ function setMode(value, newRun) {
   mode = value
   presence(mode, newRun)
   const home = value === 'home'
-  $('app').classList.toggle('home', home)
-  if (home) delete $('app').dataset.arena
-  $('menu').hidden = $('info').hidden = $('wardrobe').hidden = !home
-  $('stop').hidden = $('hud').hidden = home
+  ui.app.classList.toggle('home', home)
+  if (home) delete ui.app.dataset.arena
+  ui.menu.hidden = ui.info.hidden = ui.wardrobe.hidden = !home
+  ui.stop.hidden = ui.hud.hidden = home
   left = right = false
   drag = null
   lastFrame = performance.now()
@@ -71,23 +122,30 @@ function setMode(value, newRun) {
 function home() {
   dialog.close()
   setMode('home')
-  $('menu').classList.toggle('reduced', profile.reduced)
+  ui.menu.classList.toggle('reduced', profile.reduced)
   run = createRun(42)
-  $('play').classList.toggle('challenge', !!invite)
-  $('play').querySelector('span').textContent = invite ? 'Play challenge' : 'Start run'
-  $('invite').hidden = !invite && !profile.best[42]
-  $('invite').textContent = `Personal best  /  ${format(profile.best[42]?.score ?? 0)}`
-  if (invite) $('invite').textContent = `${boardTitle(invite.seed)} · Beat ${format(invite.score)}`
-  $('instruction').textContent = touch.matches ? 'Drag to steer · Collect 6 carrots for Rush' : '← → Steer    /    Space Backup    /    C Rush'
+  ui.play.classList.toggle('challenge', !!invite)
+  playLabel.textContent = invite ? 'Play challenge' : 'Start run'
+  ui.invite.hidden = !invite && !profile.best[42]
+  ui.invite.textContent = `Personal best  /  ${format(profile.best[42]?.score ?? 0)}`
+  if (invite) ui.invite.textContent = `${boardTitle(invite.seed)} · Beat ${format(invite.score)}`
+  ui.instruction.textContent = touch.matches ? 'Drag to steer · Collect 6 carrots for Rush' : '← → Steer    /    Space Backup    /    C Rush'
 }
 
 async function loadView() {
   try {
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
+    // High-DPI mobile/Retina screens stay crisp without 4x MSAA bandwidth overhead.
+    const antialias = !touch.matches && (devicePixelRatio || 1) < 2
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias, powerPreference: 'high-performance' })
     if (gl) {
+      setLoadProgress(18, 'Loading 3D engine')
+      await yieldStep()
       const { createView } = await import('./view.js')
+      setLoadProgress(32, 'Forging circuit & squad')
+      await yieldStep()
       const view = createView(canvas, gl)
       if (!gl.isContextLost()) {
+        await view.prewarm(setLoadProgress, yieldStep)
         canvas.addEventListener('webglcontextlost', useCanvas, { once: true })
         draw = view
         return
@@ -97,7 +155,10 @@ async function loadView() {
   } catch (error) {
     console.warn('3D initialization failed. Starting Canvas instead.', error)
   }
+  setLoadProgress(65, 'Starting 2D renderer')
+  await yieldStep()
   await useCanvas()
+  setLoadProgress(100, 'Ready')
 }
 
 async function useCanvas() {
@@ -125,7 +186,7 @@ async function useCanvas() {
     if (mode !== 'home' && !scheduled) scheduled = requestAnimationFrame(frame)
   } catch (error) {
     if (mode !== 'home') home()
-    $('error').hidden = false
+    ui.error.hidden = false
     console.error(error)
   } finally {
     loading = false
@@ -133,61 +194,67 @@ async function useCanvas() {
 }
 
 async function start(seed = 42, challenge = null) {
-  if (loading || $('play').disabled) return
+  if (loading || ui.play.disabled) return
   unlock()
   dialog.close()
   if (!draw) {
-    $('error').hidden = true
-    const label = $('play').querySelector('span')
-    const previousLabel = label.textContent
-    label.textContent = 'Loading…'
-    $('play').disabled = $('dailyRun').disabled = true
+    ui.error.hidden = true
+    const previousLabel = playLabel.textContent
+    playLabel.textContent = 'Loading…'
+    ui.play.disabled = ui.dailyRun.disabled = true
+    showLoader()
+    await yieldStep()
     try {
       await loadView()
-      if (!draw) return
+      if (!draw) {
+        ui.loader.hidden = true
+        return
+      }
     } finally {
-      $('play').disabled = $('dailyRun').disabled = false
-      label.textContent = previousLabel
+      ui.play.disabled = ui.dailyRun.disabled = false
+      playLabel.textContent = previousLabel
     }
   }
   dialog.close()
   run = createRun(seed, challenge)
+  resetHudCache()
   setMode('running', run)
-  $('hud').style.setProperty('--team', `#${scarves[profile.scarf].color.toString(16).padStart(6, '0')}`)
+  ui.hud.style.setProperty('--team', `#${scarves[profile.scarf].color.toString(16).padStart(6, '0')}`)
   previous = profile.best[seed]
   hud()
+  hideLoader()
 }
 function play() { start(invite?.seed, invite?.trace ? invite : null) }
 function retry() { start(run.seed, run.challenge) }
-$('play').onclick = play
-$('dailyRun').onclick = () => start(dailySeed())
-for (const [id, action] of [['backup', requestBackup], ['rush', requestRush]]) {
-  $(id).onclick = () => {
+ui.play.onclick = play
+ui.dailyRun.onclick = () => start(dailySeed())
+for (const [el, action] of [[ui.backup, requestBackup], [ui.rush, requestRush]]) {
+  el.onclick = () => {
     if (mode === 'running') action(run)
   }
   // The second thumb does not emit a click while the first is dragging.
-  $(id).onpointerdown = e => {
+  el.onpointerdown = e => {
     if (!e.isPrimary && mode === 'running') action(run)
   }
 }
 
 function modal(kicker, heading, html, choices) {
-  $('heading').textContent = heading
-  $('kicker').textContent = kicker
-  $('details').innerHTML = html
-  $('status').textContent = ''
+  ui.heading.textContent = heading
+  ui.kicker.textContent = kicker
+  ui.details.innerHTML = html
+  ui.status.textContent = ''
   dialog.className = ''
   dialog.scrollTop = 0
-  $('options').replaceChildren()
+  ui.options.replaceChildren()
   for (const [label, action, style] of choices) {
     const button = document.createElement('button')
     button.textContent = label
     button.className = style ?? ''
     button.onclick = action
-    $('options').append(button)
+    ui.options.append(button)
   }
   if (!dialog.open) dialog.showModal()
-  $('options').querySelector('button:enabled')?.focus({ preventScroll: true })
+  ui.options.querySelector('button:enabled')?.focus({ preventScroll: true })
 }
 
 function wardrobe() {
@@ -198,7 +265,7 @@ function wardrobe() {
       dialog.close()
     }
   ]))
-  Array.from($('options').children).forEach((button, i) => {
+  Array.from(ui.options.children).forEach((button, i) => {
     const { color, trim } = scarves[i]
     const swatch = document.createElement('span')
     swatch.className = 'swatch'
@@ -209,12 +276,12 @@ function wardrobe() {
     button.setAttribute('aria-pressed', i === profile.scarf)
   })
 }
-$('wardrobe').onclick = wardrobe
+ui.wardrobe.onclick = wardrobe
 
 function motionOption(render) {
   return [`Reduced effects: ${profile.reduced ? 'on' : 'off'}`, () => {
     profile.reduced = !profile.reduced
-    $('menu').classList.toggle('reduced', profile.reduced)
+    ui.menu.classList.toggle('reduced', profile.reduced)
     save()
     render()
   }]
@@ -231,7 +298,7 @@ function help() {
     <p class="tips">We use a random ID on this browser to count visits and runs. Email is optional, private and separate from those counts.</p>`,
   [['Got it', () => dialog.close(), 'primary'], motionOption(help)])
 }
-$('info').onclick = help
+ui.info.onclick = help
 
 function resume() {
   dialog.close()
@@ -244,14 +311,14 @@ function pause() {
     [['Resume', resume, 'primary'], ['Restart', retry], motionOption(pause),
       run.challenge || !run.score ? ['Main menu', home] : ['End run', finish]])
 }
-$('stop').onclick = pause
+ui.stop.onclick = pause
 function close() {
   if (dialog.classList.contains('ranking') && mode === 'done') results()
   else if (mode === 'paused') resume()
   else if (mode === 'done') home()
   else dialog.close()
 }
-$('dismiss').onclick = close
+ui.dismiss.onclick = close
 dialog.oncancel = event => { event.preventDefault(); close() }
 
 async function share() {
@@ -262,7 +329,7 @@ async function share() {
       await navigator.share({ title: 'Merge Rush', text: `Can you beat ${format(run.score)} on Merge Rush?`, url: url.href })
     } else {
       await navigator.clipboard.writeText(url.href)
-      $('status').textContent = 'Challenge link copied'
+      ui.status.textContent = 'Challenge link copied'
     }
   } catch (error) {
     if (error.name !== 'AbortError') window.prompt('Copy this challenge link', url.href)
@@ -324,7 +391,7 @@ function results() {
   if (posted) {
     const place = posted.rank ? `#${posted.rank}` : 'Outside top 100'
     const label = posted.best.score > score ? 'Best: ' : ''
-    text('rank', `${place} · ${posted.best.name} · ${label}${format(posted.best.score)}${posted.local ? ' · On this device' : ''}`)
+    setText($('rank'), `${place} · ${posted.best.name} · ${label}${format(posted.best.score)}${posted.local ? ' · On this device' : ''}`)
   } else {
     $('name').value = profile.name || ''
     $('post').onsubmit = postScore
@@ -335,30 +402,30 @@ async function postScore(e) {
   e.preventDefault()
   const name = playerName($('name').value)
   if (!name) {
-    text('status', 'Start with a letter or number. Use letters, numbers, spaces, dots, - or _.')
+    setText(ui.status, 'Start with a letter or number. Use letters, numbers, spaces, dots, - or _.')
     $('name').focus()
     return
   }
   const email = playerEmail($('email').value)
   if (email === null) {
-    text('status', 'Enter a valid email or leave it blank.')
+    setText(ui.status, 'Enter a valid email or leave it blank.')
     $('email').focus()
     return
   }
   const game = run
   const form = e.currentTarget
   form.querySelector('button').disabled = true
-  text('status', 'Checking your score…')
+  setText(ui.status, 'Checking your score…')
   try {
     game.posted = await leaderboard(game.seed, { name, ...(email && { email }), score: game.score, chip: game.chip, chips: recording(game) })
     profile.name = name
     save()
     if (game === run && mode === 'done' && !dialog.classList.contains('ranking')) {
       results()
-      if (email && game.posted.local) text('status', 'Score saved locally. Email delivery could not be confirmed.')
+      if (email && game.posted.local) setText(ui.status, 'Score saved locally. Email delivery could not be confirmed.')
     }
   } catch (error) {
-    if (form.isConnected) text('status', error.message)
+    if (form.isConnected) setText(ui.status, error.message)
     form.querySelector('button').disabled = false
   }
 }
@@ -389,17 +456,18 @@ async function ranks(seed) {
       row.classList.toggle('mine', name.toLowerCase() === profile.name?.toLowerCase())
       board.append(row)
     })
-    text('status', [local && 'On this device', seed !== 42 && 'Resets at midnight UTC'].filter(Boolean).join(' · '))
+    setText(ui.status, [local && 'On this device', seed !== 42 && 'Resets at midnight UTC'].filter(Boolean).join(' · '))
   } catch (error) {
     board.textContent = error.message
   }
 }
-$('ranks').onclick = () => ranks(42)
+ui.ranks.onclick = () => ranks(42)
 
-function text(id, value) {
-  const el = $(id)
-  if (el.textContent !== String(value)) el.textContent = value
+function setText(el, value) {
+  const s = String(value)
+  if (el.textContent !== s) el.textContent = s
 }
+
 function guidance(boss) {
   if (boss) {
     if (boss.next === boss.locks.length) return ''
@@ -439,55 +507,128 @@ function guidance(boss) {
   if (run.tick < run.overdrive) return 'Overdrive'
   return ''
 }
+
+const hudState = {}
+function resetHudCache() {
+  for (const key in hudState) delete hudState[key]
+}
+
 function hud() {
-  text('time', run.challenge ? `${Math.ceil((run.end - run.tick) / HZ)}s` : `Chip ${run.chip}`)
-  text('score', format(run.score))
-  text('squad', run.squad)
-  text('formation', run.riders ? `+${run.riders} riding` : 'Squad')
-  if ($('lives').dataset.count !== String(run.lives)) {
-    $('lives').dataset.count = run.lives
-    $('lives').setAttribute('aria-label', `${run.lives} lives`)
-    Array.from($('lives').children).forEach((heart, i) => heart.classList.toggle('empty', i >= run.lives))
+  setText(ui.time, run.challenge ? `${Math.ceil((run.end - run.tick) / HZ)}s` : `Chip ${run.chip}`)
+  if (hudState.score !== run.score) {
+    hudState.score = run.score
+    ui.score.textContent = format(run.score)
+  }
+  if (hudState.squad !== run.squad) {
+    hudState.squad = run.squad
+    ui.squad.textContent = run.squad
+  }
+  if (hudState.riders !== run.riders) {
+    hudState.riders = run.riders
+    ui.formation.textContent = run.riders ? `+${run.riders} riding` : 'Squad'
+  }
+  if (hudState.lives !== run.lives) {
+    hudState.lives = run.lives
+    ui.lives.dataset.count = run.lives
+    ui.lives.setAttribute('aria-label', `${run.lives} lives`)
+    for (let i = 0; i < lifeHearts.length; i++) lifeHearts[i].classList.toggle('empty', i >= run.lives)
   }
   const boss = currentBoss(run)
-  const app = $('app')
-  if (boss && app.dataset.arena !== boss.arena) app.dataset.arena = boss.arena
-  if (!boss && app.dataset.arena) delete app.dataset.arena
-  $('boss').hidden = !boss
+  const arena = boss ? boss.arena : ''
+  if (hudState.arena !== arena) {
+    hudState.arena = arena
+    if (arena) ui.app.dataset.arena = arena
+    else delete ui.app.dataset.arena
+  }
+  const hasBoss = !!boss
+  if (hudState.hasBoss !== hasBoss) {
+    hudState.hasBoss = hasBoss
+    ui.boss.hidden = !hasBoss
+    if (hasBoss) ui.hud.dataset.boss = ''
+    else delete ui.hud.dataset.boss
+  }
   if (boss) {
-    text('enemy', boss.name)
-    $('boss').style.opacity = Math.min(1, (run.tick - boss.start + 1) / 12, (boss.end - run.tick) / 24)
-    if ($('armor').children.length !== boss.locks.length) {
-      $('armor').replaceChildren(...boss.locks.map(() => document.createElement('i')))
+    setText(ui.enemy, boss.name)
+    const op = Math.round(Math.min(1, (run.tick - boss.start + 1) / 12, (boss.end - run.tick) / 24) * 100) / 100
+    if (hudState.bossOp !== op) {
+      hudState.bossOp = op
+      ui.boss.style.opacity = op
     }
-    for (let i = 0; i < boss.locks.length; i++) $('armor').children[i].classList.toggle('broken', i < boss.broken)
+    if (ui.armor.children.length !== boss.locks.length) {
+      ui.armor.replaceChildren(...boss.locks.map(() => document.createElement('i')))
+      hudState.broken = -1
+    }
+    if (hudState.broken !== boss.broken) {
+      hudState.broken = boss.broken
+      for (let i = 0; i < boss.locks.length; i++) ui.armor.children[i].classList.toggle('broken', i < boss.broken)
+    }
   }
   const guide = guidance(boss)
-  text('stage', guide)
-  $('stage').classList.toggle('danger', guide.startsWith('Dodge'))
-  $('streak').hidden = !run.chain
-  text('combo', `${run.chain} hit${run.chain === 1 ? '' : 's'}`)
-  text('mult', `${multiplier(run.chain)}×`)
-  const msg = run.events.find(e => e.type === 'chip') ??
-    run.events.findLast(e => e.text && run.tick - e.tick < (e.type === 'secure' || e.type === 'life' ? 48 : 34))
-  text('feedback', msg?.text ?? '')
-  $('feedback').classList.toggle('sweep', msg?.type === 'secure')
-  $('feedback').classList.toggle('hurt', msg?.type === 'hurt' || msg?.type === 'life' || msg?.type === 'drain')
+  if (hudState.guide !== guide) {
+    hudState.guide = guide
+    ui.stage.textContent = guide
+    ui.stage.classList.toggle('danger', guide.startsWith('Dodge'))
+  }
+  if (hudState.chain !== run.chain) {
+    hudState.chain = run.chain
+    ui.streak.hidden = !run.chain
+    ui.combo.textContent = `${run.chain} hit${run.chain === 1 ? '' : 's'}`
+    ui.mult.textContent = `${multiplier(run.chain)}×`
+  }
+  let msg = null
+  for (let i = 0; i < run.events.length; i++) {
+    if (run.events[i].type === 'chip') { msg = run.events[i]; break }
+  }
+  if (!msg) {
+    for (let i = run.events.length - 1; i >= 0; i--) {
+      const e = run.events[i]
+      if (e.text && run.tick - e.tick < (e.type === 'secure' || e.type === 'life' ? 48 : 34)) { msg = e; break }
+    }
+  }
+  const msgText = msg?.text ?? ''
+  const msgType = msg?.type ?? ''
+  if (hudState.msgText !== msgText || hudState.msgType !== msgType) {
+    hudState.msgText = msgText
+    hudState.msgType = msgType
+    ui.feedback.textContent = msgText
+    ui.feedback.classList.toggle('sweep', msgType === 'secure')
+    ui.feedback.classList.toggle('hurt', msgType === 'hurt' || msgType === 'life' || msgType === 'drain')
+  }
   const active = !boss && run.tick < run.secureEnd
-  $('hud').classList.toggle('secure', active)
-  $('hud').classList.toggle('boosting', rushing(run))
-  $('rush').disabled = run.carrots < CARROTS || rushing(run)
-  text('carrots', rushing(run) ? `${Math.ceil((run.rushEnd - run.tick) / HZ)}s` : `${run.carrots}/${CARROTS}`)
-  for (let i = 0; i < SECURE; i++) $('meter').children[i].classList.toggle('lit', active || i < run.patches)
-  text('scanState', active ? `Shield ${Math.ceil((run.secureEnd - run.tick) / HZ)}s` : `${run.patches}/${SECURE} patched`)
-  text('charge', `${run.hits} fixed`)
+  const boost = rushing(run)
+  if (hudState.active !== active) {
+    hudState.active = active
+    ui.hud.classList.toggle('secure', active)
+  }
+  if (hudState.boost !== boost) {
+    hudState.boost = boost
+    ui.hud.classList.toggle('boosting', boost)
+  }
+  const rushDisabled = run.carrots < CARROTS || boost
+  if (hudState.rushDisabled !== rushDisabled) {
+    hudState.rushDisabled = rushDisabled
+    ui.rush.disabled = rushDisabled
+  }
+  setText(ui.carrots, boost ? `${Math.ceil((run.rushEnd - run.tick) / HZ)}s` : `${run.carrots}/${CARROTS}`)
+  const litKey = (active ? 8 : 0) + run.patches
+  if (hudState.litKey !== litKey) {
+    hudState.litKey = litKey
+    for (let i = 0; i < SECURE; i++) meterCells[i].classList.toggle('lit', active || i < run.patches)
+  }
+  setText(ui.scanState, active ? `Shield ${Math.ceil((run.secureEnd - run.tick) / HZ)}s` : `${run.patches}/${SECURE} patched`)
+  if (hudState.hits !== run.hits) {
+    hudState.hits = run.hits
+    ui.charge.textContent = `${run.hits} fixed`
+  }
   const pct = Math.floor(100 * run.charge / CHARGE)
-  $('backup').disabled = pct < 100
-  $('backup').style.setProperty('--fill', `${pct}%`)
-  text('percent', pct < 100 ? `${pct}%` : run.squad === MAX ? 'Stack' : `+${RECRUITS}`)
+  if (hudState.pct !== pct) {
+    hudState.pct = pct
+    ui.backup.disabled = pct < 100
+    ui.backup.style.setProperty('--fill', `${pct}%`)
+  }
+  setText(ui.percent, pct < 100 ? `${pct}%` : run.squad === MAX ? 'Stack' : `+${RECRUITS}`)
   const cue = abilityCue(run)
-  for (const id of ['backup', 'rush']) {
-    const button = $(id)
+  for (const [id, button] of [['backup', ui.backup], ['rush', ui.rush]]) {
     if (cue?.id === id) {
       const action = touch.matches ? 'Tap' : button.getAttribute('aria-keyshortcuts')
       const label = `${action} · ${cue.reason}`
@@ -496,33 +637,48 @@ function hud() {
   }
 }
 
-function update() {
+function update(playAudio = true) {
   if (left || right) run.aim = clamp(run.aim + (Number(right) - Number(left)) * .177, -3, 3)
   playTick(run)
-  soundtrack(run)
+  if (playAudio) soundtrack(run)
 }
+
 function frame(now) {
   scheduled = mode === 'running' ? requestAnimationFrame(frame) : 0
   if (mode === 'home' || !draw) return
-  const delta = Math.max(0, now - lastFrame)
+  const rawDelta = Math.max(0, now - lastFrame)
+  const delta = Math.min(rawDelta, 35000)
   lastFrame = now
   if (mode === 'running') {
     accumulator += delta * HZ / 1000
-    if (accumulator < 1 && lastDraw) return
-    while (accumulator >= 1 && run.tick < run.end && (!run.cause || run.challenge)) {
-      update()
-      accumulator--
+    // Absorb 60Hz VSync quantization jitter without changing multi-tick catch-up math.
+    const threshold = delta >= 15 && delta <= 18 ? .94 : 1
+    if (accumulator < threshold && lastDraw) return
+    const catchUp = accumulator > 3
+    while (accumulator >= threshold && run.tick < run.end && (!run.cause || run.challenge)) {
+      update(!catchUp || accumulator < 2)
+      accumulator -= 1
     }
-    $('progress').style.width = `${100 * (run.tick - run.start) / (run.end - run.start)}%`
+    if (accumulator < -.2) accumulator = 0
+    const frac = clamp((run.tick - run.start) / (run.end - run.start), 0, 1)
+    if (hudState.frac !== frac) {
+      hudState.frac = frac
+      ui.progress.style.transform = `scaleX(${frac})`
+    }
     hud()
     if (run.challenge ? run.tick === run.end : run.cause) finish()
   } else if (lastDraw) return
+  const t0 = performance.now()
   try {
     draw(run, profile.reduced, scarves[profile.scarf], previous?.at)
   } catch (error) {
     if (!draw.dispose) throw error
     console.warn('3D rendering stopped. Continuing this run on Canvas.', error)
     useCanvas()
+  }
+  const drawMs = performance.now() - t0
+  if (mode === 'running' && lastDraw && rawDelta < 120) {
+    draw?.adapt?.(Math.max(drawMs, rawDelta))
   }
   lastDraw = now
 }

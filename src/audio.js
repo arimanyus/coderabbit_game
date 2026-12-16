@@ -1,5 +1,7 @@
 let context, volume
 let enabled = true
+let voices = 0
+const MAX_VOICES = 18
 
 export function sound(on) {
   enabled = on
@@ -18,7 +20,8 @@ export function unlock() {
 }
 
 function tone(hz, length, type, level, delay = 0, end = hz) {
-  if (!enabled || !context) return
+  if (!enabled || !context || voices >= MAX_VOICES) return
+  voices++
   const osc = context.createOscillator()
   const env = context.createGain()
   const at = context.currentTime + delay
@@ -29,6 +32,11 @@ function tone(hz, length, type, level, delay = 0, end = hz) {
   env.gain.linearRampToValueAtTime(level, at + .005)
   env.gain.exponentialRampToValueAtTime(.001, at + length)
   osc.connect(env).connect(volume)
+  osc.onended = () => {
+    voices = Math.max(0, voices - 1)
+    osc.disconnect()
+    env.disconnect()
+  }
   osc.start(at)
   osc.stop(at + length)
 }
@@ -40,10 +48,14 @@ export function chime() {
 
 export function soundtrack(run) {
   if (!enabled || !context) return
+  let chimed = false, popped = false, critted = false, dodged = false
   for (let i = run.events.length - 1; i >= 0; i--) {
     const e = run.events[i]
     if (e.tick !== run.tick) break
-    if (e.type === 'join' || e.type === 'lock' || e.type === 'ride' || e.type === 'chip') chime()
+    if ((e.type === 'join' || e.type === 'lock' || e.type === 'ride' || e.type === 'chip') && !chimed) {
+      chimed = true
+      chime()
+    }
     if (e.type === 'ready') {
       tone(784, .12, 'sine', .32)
       tone(1175, .19, 'sine', .32, .08)
@@ -72,9 +84,9 @@ export function soundtrack(run) {
     }
     if (e.type === 'life') tone(260, .42, 'square', .26, 0, 63)
     if (e.type === 'hurt') tone(212, .19, 'sawtooth', .26, 0, 56)
-    if (e.type === 'dodge') tone(350, .09, 'sine', .17, 0, 730)
-    if (e.type === 'critical') tone(640, .14, 'square', .19, 0, 180)
-    if (e.type === 'pop' && run.tick % 3 === 0) tone(940, .053, 'triangle', .21, 0, 215)
+    if (e.type === 'dodge' && !dodged) { dodged = true; tone(350, .09, 'sine', .17, 0, 730) }
+    if (e.type === 'critical' && !critted) { critted = true; tone(640, .14, 'square', .19, 0, 180) }
+    if (e.type === 'pop' && run.tick % 3 === 0 && !popped) { popped = true; tone(940, .053, 'triangle', .21, 0, 215) }
   }
   const tempo = Math.max(9, 13 - run.chip)
   if (run.tick % tempo) return

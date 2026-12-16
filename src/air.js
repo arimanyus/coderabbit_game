@@ -1,33 +1,45 @@
 import * as T from 'three'
-import { box, flat, matte, mesh, shadow, sprite } from './art.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { box, boxPart, flat, matte, mergeColored, mesh, shadow, sprite } from './art.js'
 import { APPROACH, clamp, distance, helicopter, incomingDrop } from './game.js'
 
-const dark = matte(0x152044), red = matte(0xff314d), steel = matte(0x8aa0bc)
-const gold = flat(0xffce37), white = matte(0xfff9dd)
+const dark = matte(0x152044), white = matte(0xfff9dd)
+const painted = new T.MeshLambertMaterial({ vertexColors: true })
 const unit = n => clamp(n, 0, 1)
 
 function chopper(scene) {
   const body = new T.Group()
   scene.add(body)
-  mesh(body, box(2.42, 1.14, 1.2, .35), red)
-  mesh(body, box(1.46, .78, 1.26, .26), dark, .57, .12)
-  mesh(body, box(1.9, .31, 1.05, .14), dark, .05, -.52)
-  mesh(body, box(1.9, .29, .33), red, -1.86, .18).rotation.z = -.2
-  mesh(body, box(.42, 1.05, .19), red, -2.68, .62).rotation.z = .3
-  mesh(body, box(.42, .19, .22), gold, -2.79, 1.04)
+  const cDark = 0x152044, cRed = 0xff314d, cSteel = 0x8aa0bc, cGold = 0xffce37
+  const hullParts = [
+    boxPart(cRed, 0, 0, 0, 2.42, 1.14, 1.2),
+    boxPart(cDark, .57, .12, 0, 1.46, .78, 1.26),
+    boxPart(cDark, .05, -.52, 0, 1.9, .31, 1.05),
+    boxPart(cRed, -1.86, .18, 0, 1.9, .29, .33, 0, -.2),
+    boxPart(cRed, -2.68, .62, 0, .42, 1.05, .19, 0, .3),
+    boxPart(cGold, -2.79, 1.04, 0, .42, .19, .22),
+    boxPart(cDark, -.67, .03, .6, .38, .47, .1),
+    boxPart(cGold, -.67, .03, .6, .38, .11, .13),
+    boxPart(cSteel, 0, .65, 0, .17, .4, .17)
+  ]
   for (const s of [-1, 1]) {
-    mesh(body, box(.37, .15, .08), gold, .5 + s * .31, .14, .63).rotation.z = s * .32
-    mesh(body, box(.13, .52, .13), steel, s * .56, -.72, .4).rotation.z = s * .32
-    mesh(body, box(2.12, .1, .13), dark, 0, -.98, s * .48)
+    hullParts.push(
+      boxPart(cGold, .5 + s * .31, .14, .63, .37, .15, .08, 0, s * .32),
+      boxPart(cSteel, s * .56, -.72, .4, .13, .52, .13, 0, s * .32),
+      boxPart(cDark, 0, -.98, s * .48, 2.12, .1, .13)
+    )
   }
-  mesh(body, box(.38, .47, .1), dark, -.67, .03, .6)
-  mesh(body, box(.38, .11, .13), gold, -.67, .03, .6)
-  mesh(body, box(.17, .4, .17), steel, 0, .65)
-  const rotor = mesh(body, box(4.6, .085, .17), dark, 0, .88)
-  mesh(rotor, box(.17, .085, 4.6), dark)
-  for (const s of [-1, 1]) mesh(rotor, box(.32, .09, .18), gold, s * 2.16)
-  const tail = mesh(body, box(1.02, .09, .09), dark, -2.66, .64, .21)
-  mesh(tail, box(.09, 1.02, .09), dark)
+  mesh(body, mergeColored(hullParts), painted)
+  const rotor = mesh(body, mergeColored([
+    boxPart(cDark, 0, 0, 0, 4.6, .085, .17),
+    boxPart(cDark, 0, 0, 0, .17, .085, 4.6),
+    boxPart(cGold, -2.16, 0, 0, .32, .09, .18),
+    boxPart(cGold, 2.16, 0, 0, .32, .09, .18)
+  ]), painted, 0, .88)
+  const tail = mesh(body, mergeColored([
+    boxPart(cDark, 0, 0, 0, 1.02, .09, .09),
+    boxPart(cDark, 0, 0, 0, .09, 1.02, .09)
+  ]), painted, -2.66, .64, .21)
   const shade = shadow(scene, 2.8)
   return (run, t, width) => {
     const wave = helicopter(run)
@@ -53,20 +65,32 @@ export function airTraffic(scene) {
   scene.add(crate)
   crate.add(chute)
   const color = flat(0xffffff)
-  mesh(crate, box(1.36, 1.23, 1.15, .13), dark)
-  mesh(crate, box(1.2, 1.08, 1.19, .08), color)
+  mesh(crate, box(1.36, 1.23, 1.15), dark)
+  const accentParts = [
+    new T.BoxGeometry(1.2, 1.08, 1.19),
+    new T.BoxGeometry(.15, .12, 1.22).translate(-.45, .61, 0),
+    new T.BoxGeometry(.15, .12, 1.22).translate(.45, .61, 0)
+  ]
+  mesh(crate, mergeGeometries(accentParts), color)
+  for (const g of accentParts) g.dispose()
   const badges = { rush: sprite('carrot', .94, crate), backup: sprite('backup', .94, crate), heart: sprite('heart', .94, crate) }
   for (const badge of Object.values(badges)) badge.position.set(0, 0, .66)
+  const whiteChute = [], colorChute = []
   for (const side of [-1, 1]) {
-    mesh(crate, box(.15, .12, 1.22), color, side * .45, .61)
-    mesh(chute, box(.044, 1.63, .044), white, side * .9, 1.19).rotation.z = -side * .47
+    whiteChute.push(new T.BoxGeometry(.044, 1.63, .044).rotateZ(-side * .47).translate(side * .9, 1.19, 0))
   }
   for (let i = 0; i < 8; i++) {
-    const arc = new T.SphereGeometry(1.38, 5, 8, i * Math.PI / 4, Math.PI / 4, 0, Math.PI / 2)
-    mesh(chute, arc, i % 2 ? color : white, 0, 1.92).scale.y = .7
+    const arc = new T.SphereGeometry(1.38, 4, 6, i * Math.PI / 4, Math.PI / 4, 0, Math.PI / 2)
+      .scale(1, .7, 1).translate(0, 1.92, 0)
+    ;(i % 2 ? colorChute : whiteChute).push(arc)
   }
-  const landing = mesh(scene, new T.RingGeometry(.91, 1.04, 32), color)
+  mesh(chute, mergeGeometries(whiteChute), white)
+  mesh(chute, mergeGeometries(colorChute), color)
+  for (const g of whiteChute) g.dispose()
+  for (const g of colorChute) g.dispose()
+  const landing = mesh(scene, new T.RingGeometry(.91, 1.04, 24), color)
   landing.rotation.x = -Math.PI / 2
+  const COLORS = { rush: 0xffce38, backup: 0x36dcff, heart: 0x5affb6 }
   return (run, t, width) => {
     fly(run, t, width)
     const drop = incomingDrop(run)
@@ -75,7 +99,7 @@ export function airTraffic(scene) {
     const remaining = drop.tick - run.tick
     const z = distance(run.tick, run.chip) - distance(drop.tick, run.chip)
     const scale = Math.sqrt(width)
-    color.color.setHex({ rush: 0xffce38, backup: 0x36dcff, heart: 0x5affb6 }[drop.kind])
+    color.color.setHex(COLORS[drop.kind])
     for (const key in badges) badges[key].visible = drop.kind === key
     crate.position.set(drop.x * width, .78 * scale + unit((remaining - 16) / 80) * 2.8, z)
     crate.scale.setScalar(scale)

@@ -2,6 +2,8 @@ import * as T from 'three'
 import { mesh, texture } from './art.js'
 import { random } from './game.js'
 
+export const ARENA_KINDS = ['forge', 'frost', 'abyss', 'storm']
+
 const palettes = {
   forge: {
     sky: ['#450628', '#ffab32', '#f22604'], road: ['#351729', '#160d20', '#ff9e20'],
@@ -22,8 +24,8 @@ const palettes = {
 }
 
 function sky(kind, [top, horizon, depths], rand) {
-  return texture(1024, c => {
-    c.canvas.height = 512
+  const map = texture(512, c => {
+    c.scale(.5, .5)
     const gradient = c.createLinearGradient(0, 0, 0, 512)
     gradient.addColorStop(0, top)
     gradient.addColorStop(.21, horizon)
@@ -53,8 +55,7 @@ function sky(kind, [top, horizon, depths], rand) {
         c.ellipse(rand() * 1024, rand() * 53, 26 + rand() * 70, 14 + rand() * 22, 0, 0, Math.PI * 2)
         c.fill()
       }
-      c.shadowColor = '#b889ff'
-      c.shadowBlur = 14
+      // Layered translucent strokes avoid CPU-heavy canvas shadowBlur.
       for (const x of [140, 415, 582, 873]) {
         c.beginPath()
         let pos = x
@@ -67,6 +68,9 @@ function sky(kind, [top, horizon, depths], rand) {
             c.moveTo(pos, y)
           }
         }
+        c.strokeStyle = '#b889ff44'
+        c.lineWidth = 14
+        c.stroke()
         c.strokeStyle = '#ae83ff'
         c.lineWidth = 5
         c.stroke()
@@ -83,8 +87,8 @@ function sky(kind, [top, horizon, depths], rand) {
       c.fill()
     } else {
       c.fillStyle = '#81ffe856'
-      for (let x = 0; x < 1024; x += 3) {
-        c.fillRect(x, -10, 3, 54 + Math.sin(x * .044) * 14 + Math.sin(x * .075) * 5 + rand() * 8)
+      for (let x = 0; x < 1024; x += 4) {
+        c.fillRect(x, -10, 4, 54 + Math.sin(x * .044) * 14 + Math.sin(x * .075) * 5 + rand() * 8)
       }
     }
     // Two ridgelines in silhouette.
@@ -96,11 +100,15 @@ function sky(kind, [top, horizon, depths], rand) {
       c.lineTo(1050, 170)
       c.fill()
     }
-  })
+  }, 256)
+  map.generateMipmaps = false
+  map.minFilter = T.LinearFilter
+  return map
 }
 
 function runway(kind, [stone, seam, edge], rand) {
-  return texture(512, c => {
+  return texture(256, c => {
+    c.scale(.5, .5)
     c.fillStyle = seam
     c.fillRect(0, 0, 512, 512)
     c.fillStyle = stone
@@ -143,6 +151,7 @@ function landscape(kind, colors, rand) {
     : new T.CylinderGeometry(ice ? .02 : .8, 1, 1, 6)
   const bank = new T.InstancedMesh(shape, new T.MeshLambertMaterial(), 3 * 2 * 60)
   const item = new T.Object3D()
+  const palette = colors.map(c => new T.Color(c))
   let i = 0
   for (const side of [-1, 1]) {
     for (let j = 0; j < 60; j++) {
@@ -152,7 +161,7 @@ function landscape(kind, colors, rand) {
       const radius = coral ? .25 + rand() * .56 : .52 + rand() * 1.45
       item.rotation.set(0, rand(), ice || coral ? side * (rand() - .5) * .64 : 0)
       item.scale.set(radius, h, radius)
-      const color = new T.Color(colors[j % colors.length])
+      const color = palette[j % palette.length]
       const clearance = kind === 'storm' ? Math.SQRT2 * radius : radius
       for (const offset of [0, -36, -72]) {
         item.position.set(side * Math.max(x, 4.6 + clearance), h / 2 - 2.1, z + offset)
@@ -165,16 +174,19 @@ function landscape(kind, colors, rand) {
   return bank
 }
 
-// Two scrolling layers, with different speeds and sizes, share a single atlas.
+// Single dual-depth weather sheet halves fullscreen alpha overdraw on mobile GPUs.
 function particles(kind, rand) {
-  return texture(512, c => {
-    for (let i = 0; i < 165; i++) {
+  const map = texture(256, c => {
+    c.scale(.5, .5)
+    for (let i = 0; i < 180; i++) {
       const x = rand() * 512, y = rand() * 512
-      const r = .7 + rand() * 2
-      c.globalAlpha = .24 + rand() * .68
+      const near = i % 3 === 0
+      const r = (.7 + rand() * 1.8) * (near ? 1.2 : .8)
+      c.globalAlpha = (.24 + rand() * .68) * (near ? 1 : .6)
       c.beginPath()
       if (kind === 'storm') {
         c.strokeStyle = '#a5bcff'
+        c.lineWidth = near ? 1.8 : 1.1
         c.moveTo(x, y)
         c.lineTo(x - 3 * r, y + 8 * r)
         c.stroke()
@@ -198,48 +210,48 @@ function particles(kind, rand) {
       }
     }
   })
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.generateMipmaps = false
+  map.minFilter = T.LinearFilter
+  return map
 }
 
-export function makeArena(kind, world, camera) {
+export function makeArena(kind, world, camera, maxAnisotropy = 2) {
   const rand = random(1704)
   const { sky: gradient, road: surface, rocks, wind } = palettes[kind]
   const skyMap = sky(kind, gradient, rand)
   const road = runway(kind, surface, rand)
   road.wrapT = T.RepeatWrapping
   road.repeat.y = 8
-  road.anisotropy = 4
+  road.anisotropy = Math.min(2, maxAnisotropy)
   const bank = landscape(kind, rocks, rand)
   bank.layers.set(1)
+  bank.visible = false
   world.add(bank)
   const flakes = particles(kind, rand)
-  const layers = [flakes, flakes.clone()].map((map, i) => {
-    map.wrapS = map.wrapT = T.RepeatWrapping
-    const sheet = mesh(camera, new T.PlaneGeometry(), new T.MeshBasicMaterial({
-      map, transparent: true, opacity: i ? .84 : .52, depthTest: false, depthWrite: false, fog: false
-    }), 0, 0, -1)
-    sheet.renderOrder = 20
-    return sheet
-  })
+  const sheet = mesh(camera, new T.PlaneGeometry(), new T.MeshBasicMaterial({
+    map: flakes, transparent: true, opacity: .82, depthTest: false, depthWrite: false, fog: false
+  }), 0, 0, -1)
+  sheet.renderOrder = 20
+  sheet.visible = false
+  const tanHalf = Math.tan(camera.fov * Math.PI / 360)
   function show(distance, time, reduced, opacity) {
     bank.visible = true
     bank.position.z = distance % 36 - 24
     skyMap.repeat.x = Math.min(1, camera.aspect / 2)
     skyMap.offset.x = .5 - skyMap.repeat.x / 2
-    const height = 2 * Math.tan(camera.fov * Math.PI / 360)
-    layers.forEach((sheet, i) => {
-      sheet.visible = !reduced
-      sheet.material.opacity = (i ? .84 : .52) * opacity
+    sheet.visible = !reduced
+    if (!reduced) {
+      const height = 2 * tanHalf
+      sheet.material.opacity = .82 * opacity
       sheet.scale.set(height * camera.aspect, height, 1)
-      const map = sheet.material.map
-      const tiles = i ? 1.1 : 2
-      const speed = i ? 1 : .66
-      map.repeat.set(tiles * camera.aspect, tiles)
-      map.offset.set(-wind[0] * time * speed, wind[1] * time * speed)
-    })
+      flakes.repeat.set(1.35 * camera.aspect, 1.35)
+      flakes.offset.set(-wind[0] * time, wind[1] * time)
+    }
   }
   function hide() {
     bank.visible = false
-    for (const sheet of layers) sheet.visible = false
+    sheet.visible = false
   }
-  return { sky: skyMap, horizon: gradient[1], road, show, hide }
+  return { sky: skyMap, horizon: gradient[1], road, show, hide, bank, sheet }
 }

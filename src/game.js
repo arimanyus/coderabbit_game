@@ -16,6 +16,11 @@ export const FALL = 34
 export const APPROACH = 66
 const MID = 768, RESUME = 942
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+function compact(list, keep) {
+  let write = 0
+  for (let i = 0; i < list.length; i++) if (keep(list[i])) list[write++] = list[i]
+  list.length = write
+}
 export const mounted = run => run.tick < run.rideEnd
 export const rushing = run => run.tick < run.rushEnd
 export const protectedTeam = run => mounted(run) || rushing(run) || run.tick < Math.max(run.shieldEnd, run.secureEnd)
@@ -373,7 +378,7 @@ function advanceArmies(run) {
       event(run, 'block', run.x, 0, 'Blocked! +250')
     } else hurt(run, 5 + Math.floor(run.squad / 4), mark.x, mark.heavy ? 'heavy' : 'strike')
   }
-  run.warnings = run.warnings.filter(m => m.tick > run.tick)
+  compact(run.warnings, m => m.tick > run.tick)
 }
 
 // A larger formation covers more road, attacks faster and clears denser packs.
@@ -421,8 +426,9 @@ function patch(run) {
       if (!p.energy) break
     }
   }
-  run.pulses = run.pulses.filter(p => p.energy && p.z < (run.tick < BOSS ? 16 : 12))
-  run.bugs = run.bugs.filter(b => b.health > 0)
+  const limit = run.tick < BOSS ? 16 : 12
+  compact(run.pulses, p => p.energy && p.z < limit)
+  compact(run.bugs, b => b.health > 0)
 }
 
 function targetDrop(run, boss) {
@@ -487,7 +493,7 @@ export function step(run) {
   if (run.tick >= run.riderEnd) run.riders = 0
   run.x = Math.round(clamp(run.x + clamp(run.aim - run.x, -.3, .3), -3, 3) * 10) / 10
   if (!run.verifying) {
-    if (run.events.length && run.tick - run.events[0].tick >= 48) run.events = run.events.filter(e => run.tick - e.tick < 48)
+    if (run.events.length && run.tick - run.events[0].tick >= 48) compact(run.events, e => run.tick - e.tick < 48)
     run.trace += alphabet[30 + Math.round(run.x * 10)]
   }
   collectCarrots(run)
