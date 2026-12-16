@@ -95,7 +95,7 @@ async function loadView() {
       view.dispose()
     }
   } catch (error) {
-    console.warn('Switching to the 2D renderer.', error)
+    console.warn('3D initialization failed. Starting Canvas instead.', error)
   }
   await useCanvas()
 }
@@ -521,7 +521,7 @@ function frame(now) {
     draw(run, profile.reduced, scarves[profile.scarf], previous?.at)
   } catch (error) {
     if (!draw.dispose) throw error
-    console.warn('Switching to the 2D renderer.', error)
+    console.warn('3D rendering stopped. Continuing this run on Canvas.', error)
     useCanvas()
   }
   lastDraw = now

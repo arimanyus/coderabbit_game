@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { loadEnv } from 'vite'
 import { scores } from './server/scores.js'
@@ -22,12 +24,13 @@ export default {
   plugins: [
     { name: 'scores', configureServer: addScores, configurePreviewServer: addScores },
     {
-      name: 'compress-assets', apply: 'build', enforce: 'post',
-      generateBundle(_, bundle) {
-        for (const item of Object.values(bundle)) {
-          if (!/\.(js|css)$/.test(item.fileName)) continue
-          const source = brotliCompressSync(item.type === 'chunk' ? item.code : item.source)
-          this.emitFile({ type: 'asset', fileName: item.fileName + '.br', source })
+      name: 'compress-assets', apply: 'build',
+      // Vite still rewrites dynamic imports during generateBundle. Compress the final bytes.
+      writeBundle({ dir }, bundle) {
+        for (const name of Object.keys(bundle)) {
+          if (!/\.(js|css)$/.test(name)) continue
+          const file = join(dir, name)
+          writeFileSync(`${file}.br`, brotliCompressSync(readFileSync(file)))
         }
       }
     }

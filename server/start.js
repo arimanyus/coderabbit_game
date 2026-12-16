@@ -14,4 +14,4 @@ const assets = sirv('dist', {
 const port = Number(process.env.PORT || 3000)
 createServer((req, res) => api(req, res, () => assets(req, res)))
   .once('close', api.close)
-  .listen(port, () => console.log(`Merge Rush: http://localhost:${port}`))
+  .listen(port, process.env.LISTEN_HOST, () => console.log(`Merge Rush: http://localhost:${port}`))

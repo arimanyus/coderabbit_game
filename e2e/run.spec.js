@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test'
 
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 const button = (page, name) => page.getByRole('button', { name, exact: true })
+const loaded3D = page => page.evaluate(() => performance.getEntriesByType('resource')
+  .some(r => /\/assets\/(three|view)-/.test(r.name)))
 
 async function open(page, url, errors) {
   page.on('pageerror', error => errors.push(error.message))
@@ -17,6 +19,17 @@ async function open(page, url, errors) {
   await page.clock.fastForward(50)
   await expect(page.locator('#error')).toBeHidden()
 }
+
+test('production serves the same finalized game code with and without Brotli', async ({ page, request }) => {
+  const entry = page.waitForResponse(/\/assets\/index-[\w-]+\.js$/)
+  await page.goto('/')
+  const script = await entry
+  expect(script.headers()['content-encoding']).toBe('br')
+  const plain = await request.get(script.url(), { headers: { 'Accept-Encoding': 'identity' } })
+  expect(plain.headers()['content-encoding']).toBeUndefined()
+  expect((await script.body()).equals(await plain.body())).toBe(true)
+  expect(await script.text()).not.toContain('__VITE_PRELOAD__')
+})
 
 test('splash: the logo and byline open their destinations without starting a run', async ({ page, context }, info) => {
   const errors = []
@@ -361,7 +374,7 @@ test('without WebGL: plays through gates, backup, a boss and a restart', async (
       const ctx = el.getContext('2d')
       return ctx && ctx.getImageData(el.width / 2, el.height / 2, 1, 1).data[2] > 0
     })).toBe(true)
-    expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('/src/view.js')))).toBe(false)
+    expect(await loaded3D(page)).toBe(false)
     await page.screenshot({ path: info.outputPath('canvas-gates.png') })
     await page.clock.fastForward(3890)
     await expect(page.locator('#squad')).toHaveText('5')
@@ -444,7 +457,7 @@ test('private admin counts playing browsers, protects emails and signs out', asy
   const game = await browser.newPage(phone)
   const errors = []
   await open(game, '/', errors)
-  expect(await game.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('/src/view.js')))).toBe(false)
+  expect(await loaded3D(game)).toBe(false)
   const heartbeat = game.waitForResponse(r => r.url().endsWith('/api/activity') && r.request().postDataJSON().state === 'running', { timeout: 8000 })
   await button(game, 'Start run').tap()
   await heartbeat
