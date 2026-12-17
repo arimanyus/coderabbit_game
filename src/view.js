@@ -332,8 +332,8 @@ export function createView(canvas, context) {
     const secure = !fight && tick < run.secureEnd
     const portrait = unit((.86 - camera.aspect) / .42)
     const drift = (1 - portrait) * run.x * .13
-    camera.position.set(drift, 5.55 + portrait * 1.41, 8.63 + portrait * 1.7)
-    camera.rotation.set(-.385 - portrait * .016, 0, 0)
+    camera.position.set(drift, 5.55 + portrait * 1.15, 8.63 + portrait * 2.15)
+    camera.rotation.set(-.385 + portrait * .045, 0, 0)
     for (const boss of bosses.values()) boss.root.visible = false
     fly(run, t, width)
     squad(run, t, reduced, scarf)

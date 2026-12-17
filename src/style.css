@@ -568,17 +568,60 @@ dialog [aria-pressed="true"] { border-color: var(--gold); color: var(--gold) }
   #invite { font-size: 17px }
 }
 @media (max-width: 520px) {
+  :root { --edge: 12px }
+  #hud { --pad: 62px; font-size: 16px }
   .tools { gap: 6px }
-  button.icon { width: 40px; min-height: 40px }
-  .tally { min-width: 84px; padding: 5px 14px 5px 4px; gap: 0 4px }
-  .tally svg { width: 24px }
-  .tally strong { font-size: 27px }
-  #streak { top: calc(var(--top) + 84px); font-size: 16px }
-  #stage { top: calc(var(--top) + 112px); font-size: 12px }
-  #boss { top: calc(var(--top) + 68px) }
-  #hud[data-boss] #stage { top: calc(var(--top) + 112px); bottom: auto }
-  .telemetry { font-size: 16px; padding: 8px }
-  .telemetry span { font-size: 10px }
+  button.icon { width: 36px; min-height: 36px }
+  button.icon svg { width: 18px; height: 18px }
+  .tally { min-width: 66px; padding: 3px 10px 4px 5px; gap: 0 4px; border-left-width: 3px }
+  .tally svg { width: 20px; height: 22px }
+  .tally strong { font-size: 22px }
+  .tally span { font-size: 9px }
+  #lives { top: calc(var(--top) + 36px); gap: 3px }
+  #lives svg { width: 15px; height: 14px }
+  #streak { top: calc(var(--top) + 54px); display: flex; align-items: center; gap: 4px; font-size: 13px }
+  #mult { padding: 1px 5px; font-size: 12px }
+  .clock { width: min(38vw, 152px); font-size: 19px }
+  .clock .track { margin: 2px 0; padding: 1.5px }
+  #progress { height: 4px }
+  .clock b { font-size: 11px }
+  #hud[data-boss] .clock .track,
+  #hud[data-boss] .clock b { display: none }
+  #boss {
+    top: calc(var(--top) + 23px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 3px 9px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  #boss[hidden] { display: none }
+  #armor { margin-top: 0; width: 64px; gap: 3px }
+  #armor i { height: 5px }
+  #stage {
+    top: calc(var(--top) + 44px);
+    padding: 3px 9px;
+    border-radius: 8px;
+    font-size: 11px;
+    background: #090b15d4;
+  }
+  #app[data-arena] #stage { margin-top: 0 }
+  #hud[data-boss] #stage { top: calc(var(--top) + 52px); bottom: auto }
+  #feedback,
+  #hud[data-boss] #feedback { top: 72%; font-size: 18px }
+  #feedback.sweep { top: 68%; padding: 3px 10px; font-size: 16px }
+  .telemetry { gap: 2px; padding: 4px 8px; font-size: 12px; border-left-width: 3px; background: #081c3ec8 }
+  .telemetry svg { width: 14px; height: 14px }
+  .telemetry span { font-size: 9px }
+  #charge { display: none }
+  #meter i { height: 4px }
+  #backup, #rush { bottom: calc(var(--bottom) + 8px); padding: 4px }
+  #rush { right: calc(var(--edge) + var(--pad) + 12px); width: calc(var(--pad) - 6px); padding: 0 0 6px }
+  #hud button b { font-size: 13px }
+  #hud button em { bottom: -9px; padding: 3px 6px 2px; font-size: 11px; border-radius: 6px }
+  #hud button[data-cue]::before { padding: 6px 9px 11px; font-size: 11px }
   .results, .ranking { padding: 24px 16px 16px }
 }
 @media (max-width: 370px) {
@@ -586,10 +629,10 @@ dialog [aria-pressed="true"] { border-color: var(--gold); color: var(--gold) }
   .actions { width: 88vw }
   .pair button { font-size: 13px }
   .pair svg { width: 16px }
-  #stage { font-size: 11px; padding-inline: 8px }
-  #feedback { font-size: 19px }
-  #hud { --pad: 68px }
-  .clock { font-size: 18px }
+  #stage { font-size: 10px; padding-inline: 7px }
+  #feedback { font-size: 16px }
+  #hud { --pad: 56px }
+  .clock { font-size: 17px }
   #board div { font-size: 14px }
 }
 @media (max-height: 700px) {
